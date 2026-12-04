@@ -242,6 +242,9 @@ if [ -z "${GH_REPO:-}" ]; then
   GH_REPO=$(git remote get-url "$REMOTE" | sed -E 's#^(https://[^/]*github\.com/|git@github\.com:)##; s#\.git$##')
 fi
 export GH_REPO
+# Tracking issues need the Issues feature, which a fork has off by default.
+# Without it the sync still opens its pull request; it just records nothing.
+ISSUES_ENABLED=$(gh api "repos/$GH_REPO" --jq .has_issues 2>/dev/null || echo true)
 # The open pull request from SYNC_BRANCH, or nothing. "unknown" when gh cannot
 # be asked (not installed, not authenticated), which callers treat as open.
 open_pr() {
@@ -877,6 +880,10 @@ output pr "$PR"
 # The tracking issue. A pull request it already follows gets a new comment on
 # every regeneration; a new pull request joins the issue in progress, or opens
 # one. Either way the pull request links the issue.
+ISSUE=""
+if [ "$ISSUES_ENABLED" != true ]; then
+  log "Issues are disabled on $GH_REPO: no tracking issue (enable Issues in the repository settings to get one)"
+else
 gh label create "$ISSUE_LABEL" --color 1D76DB --description "Upstream ThunderID sync tracking" >/dev/null 2>&1 || true
 gh label create "$IN_PROGRESS_LABEL" --color FBCA04 --description "Work on this is in progress" >/dev/null 2>&1 || true
 ISSUE=$(tracking_issue "$PR")
@@ -895,6 +902,7 @@ else
     ISSUE=$(gh issue create --title "$ISSUE_TITLE" --body-file "$TMP/issue" --label "$ISSUE_LABEL" | sed 's#.*/##')
     log "Opened tracking issue #$ISSUE for #$PR"
   fi
+fi
 fi
 pr_body "$ISSUE"
 gh pr edit "$PR" --body-file "$TMP/body" >/dev/null
