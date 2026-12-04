@@ -80,6 +80,18 @@ function hello() {
 
 export const foo = 'bar';`,
     },
+    {
+      // A supported distribution carries the Software License Agreement notice instead.
+      code: `// Copyright (c) 2026, Choreo Labs LLC. (https://choreolabs.com).
+//
+// Choreo Labs LLC licenses this file to you under the Choreo Labs Software
+// License Agreement, version 3.6 - https://wso2.com/licenses/eula/3.6
+// ("License"). You may not use this file except in compliance with the
+// License. The terms of the License are set out in the LICENSE file at the
+// root of this repository.
+
+export const foo = 'bar';`,
+    },
   ],
   invalid: [
     {

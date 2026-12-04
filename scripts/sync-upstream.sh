@@ -146,8 +146,17 @@
 #   BREAKING_LABEL  A merged pull request with a label starting with this is
 #                   called out in the pull request as a breaking change
 #                   [breaking change]
-#   UPSTREAM_REPO  The open-source repository the source is built on
-#                   [thunder-id/thunderid]
+#   UPSTREAM_REPO   The repository whose merged pull requests the change set
+#                   lists [thunder-id/thunderid]
+#   SOURCE_NAME     How the source is named in pull request and issue titles
+#                   [upstream ThunderID]
+#   SOURCE_TRAILER  Trailer that marks a commit as made by this script
+#                   [ThunderID-Source]
+#   RELICENSE_ARGS  Extra arguments for RELICENSE, such as "--to eula" for a
+#                   supported distribution [empty]
+#   LEAK_PATTERN    grep -E pattern; the run fails if the proposal adds a line
+#                   matching it, which means RELICENSE missed a header
+#                   [The ThunderID Authors|SPDX-License-Identifier: Apache-2\.0]
 #   ISSUE_LABEL     Label that marks the tracking issues [upstream-sync]
 #   IN_PROGRESS_LABEL
 #                   Label on an open tracking issue that keeps it collecting new
@@ -181,6 +190,9 @@ WORKFLOWS_DIR=".github/workflows"
 DB_PATH="${DB_PATH:-backend/dbscripts}"
 BREAKING_LABEL="${BREAKING_LABEL:-breaking change}"
 UPSTREAM_REPO="${UPSTREAM_REPO:-thunder-id/thunderid}"
+SOURCE_NAME="${SOURCE_NAME:-upstream ThunderID}"
+RELICENSE_ARGS="${RELICENSE_ARGS-}"
+LEAK_PATTERN="${LEAK_PATTERN:-The ThunderID Authors|SPDX-License-Identifier: Apache-2\.0}"
 ISSUE_LABEL="${ISSUE_LABEL:-upstream-sync}"
 IN_PROGRESS_LABEL="${IN_PROGRESS_LABEL:-Status/In Progress}"
 LOCKFILE="${LOCKFILE:-pnpm-lock.yaml}"
@@ -192,7 +204,7 @@ esac
 
 # Marks this script's commits. A commit on SYNC_BRANCH without it is a
 # person's, and is never overwritten.
-TRAILER="ThunderID-Source"
+TRAILER="${SOURCE_TRAILER:-ThunderID-Source}"
 
 DRY_RUN=false
 case "${1:-}" in
@@ -498,7 +510,8 @@ relicense_side() {   # relicense_side <commit> -> prints the rewritten tree's co
     echo "$path" >> "$list"
   done < "$TMP/changed"
   [ -s "$list" ] || { echo "$commit"; return 0; }
-  (cd "$dir" && python3 -I "$OLDPWD/$RELICENSE" --files-from "$list" > "$list.changed" 2> "$list.log") \
+  # shellcheck disable=SC2086
+  (cd "$dir" && python3 -I "$OLDPWD/$RELICENSE" $RELICENSE_ARGS --files-from "$list" > "$list.changed" 2> "$list.log") \
     || { cat "$list.log" >&2; fail "$RELICENSE failed on the $2 side."; }
   export GIT_INDEX_FILE="$TMP/relicense-$2.index"
   git read-tree "$commit"
@@ -674,7 +687,7 @@ fi
 # (a new format upstream, a header past the lines the rewrite reads) fails
 # the run instead of slipping in.
 if [ -n "$RELICENSE" ]; then
-  LEAKED=$(git diff "$TARGET" "$COMMIT" | grep -E '^\+.*(The ThunderID Authors|SPDX-License-Identifier: Apache-2\.0)' | head -5 || true)
+  LEAKED=$(git diff "$TARGET" "$COMMIT" | grep -E "^\+.*($LEAK_PATTERN)" | head -5 || true)
   [ -z "$LEAKED" ] || fail "The proposal adds an upstream header line the relicense step did not rewrite; fix $RELICENSE first:
 $LEAKED"
 fi
@@ -828,7 +841,7 @@ issue_entry() {
 issue_body() {
   issue_entry "$1" new
   {
-    echo "Tracks upstream ThunderID syncs of \`$SOURCE_BRANCH\` into \`$TARGET_BRANCH\`. Each sync pull request, and each update to one, is added as a comment. Add the \`$IN_PROGRESS_LABEL\` label to keep collecting new sync pull requests here; without it, the next sync opens a new issue. Close it when the batch is done."
+    echo "Tracks $SOURCE_NAME syncs of \`$SOURCE_BRANCH\` into \`$TARGET_BRANCH\`. Each sync pull request, and each update to one, is added as a comment. Add the \`$IN_PROGRESS_LABEL\` label to keep collecting new sync pull requests here; without it, the next sync opens a new issue. Close it when the batch is done."
     echo
     cat "$TMP/entry"
   } > "$TMP/issue"
@@ -853,7 +866,7 @@ log "Pushing $SYNC_BRANCH"
 git push -q --force-with-lease="$SYNC_BRANCH:$HEAD_SHA" "$REMOTE" "$COMMIT:refs/heads/$SYNC_BRANCH" \
   || fail "Push rejected, nothing changed. If it says \"stale info\", $SYNC_BRANCH moved during the run: re-run.$($MERGE_HISTORY && [ "$WORKFLOW_COMMITS" -gt 0 ] && echo " If it refuses workflow changes: $WORKFLOW_COMMITS upstream commit(s) in the range touch $WORKFLOWS_DIR/, and history mode needs a token allowed to push them (a PAT with contents and workflows write, or a GitHub App), not the built-in GITHUB_TOKEN.")"
 
-TITLE="Sync upstream ThunderID from $SOURCE_BRANCH@$(short "$SOURCE")"
+TITLE="Sync $SOURCE_NAME from $SOURCE_BRANCH@$(short "$SOURCE")"
 PR=$(open_pr)
 [ "$PR" = unknown ] && fail "Pushed $SYNC_BRANCH, but gh could not list pull requests. Open one from $SYNC_BRANCH into $TARGET_BRANCH by hand, or fix gh auth and re-run."
 if [ -z "$PR" ]; then
@@ -877,7 +890,7 @@ output pr "$PR"
 # The tracking issue. A pull request it already follows gets a new comment on
 # every regeneration; a new pull request joins the issue in progress, or opens
 # one. Either way the pull request links the issue.
-gh label create "$ISSUE_LABEL" --color 1D76DB --description "Upstream ThunderID sync tracking" >/dev/null 2>&1 || true
+gh label create "$ISSUE_LABEL" --color 1D76DB --description "$SOURCE_NAME sync tracking" >/dev/null 2>&1 || true
 gh label create "$IN_PROGRESS_LABEL" --color FBCA04 --description "Work on this is in progress" >/dev/null 2>&1 || true
 ISSUE=$(tracking_issue "$PR")
 if [ -n "$ISSUE" ]; then

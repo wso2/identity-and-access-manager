@@ -116,7 +116,12 @@ const copyrightHeaderRule: Rule.RuleModule = {
         const normalized: string = regionText.replace(/\s+/g, ' ').trim();
 
         // The year is intentionally not validated, so historical years pass unchanged.
-        if (normalized.includes('Choreo Labs LLC') && normalized.includes('under the Apache License')) {
+        // Either Choreo Labs notice: Apache 2.0, or the Software License Agreement
+        // of a supported distribution; scripts/relicense.py writes both.
+        if (
+          normalized.includes('Choreo Labs LLC') &&
+          (normalized.includes('under the Apache License') || normalized.includes('Choreo Labs Software'))
+        ) {
           return;
         }
 
