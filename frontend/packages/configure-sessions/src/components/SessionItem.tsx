@@ -15,14 +15,15 @@
 // under the License.
 
 import {formatRelativeTime} from '@thunderid/utils';
-import {Accordion, AccordionDetails, Box, ButtonBase, Link, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
-import {ChevronDown, Smartphone} from '@wso2/oxygen-ui-icons-react';
+import {Accordion, AccordionDetails, Box, Button, ButtonBase, Link, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
+import {ChevronDown, LogOut, Smartphone} from '@wso2/oxygen-ui-icons-react';
 import type {JSX, ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link as RouterLink} from 'react-router';
 import PlatformIcon from './PlatformIcon';
 import SessionParticipants from './SessionParticipants';
 import useNow from '../hooks/useNow';
+import useSessionDevice from '../hooks/useSessionDevice';
 import useSessionRoutes from '../hooks/useSessionRoutes';
 import type {Session} from '../models/session';
 import describeUserAgent from '../utils/describeUserAgent';
@@ -33,6 +34,8 @@ export interface SessionItemProps {
   onToggle: () => void;
   /** Whether to name the session's user, as on an application's panel. */
   showUser: boolean;
+  /** Starts revoking this session. Without it, the details offer no revoke action. */
+  onRevoke?: () => void;
 }
 
 function DetailField({label, children}: {label: string; children: ReactNode}): JSX.Element {
@@ -137,7 +140,7 @@ function LastActive({session, showUser}: {session: Session; showUser: boolean}):
     <Typography variant="caption" color="text.secondary" component="div" noWrap>
       {showUser
         ? t('item.userLastActive', '{{user}}, last active {{time}}', {
-            user: session.userDisplayName ?? session.userId,
+            user: session.subjectDisplayName ?? session.subjectId,
             time,
           })
         : t('item.lastActive', 'Last active {{time}}', {time})}
@@ -149,23 +152,19 @@ function LastActive({session, showUser}: {session: Session; showUser: boolean}):
  * One session as an expandable card: the device and when it was last active, and when expanded, what was
  * recorded about it in two rows: what and when it was last used, then where and when it began and ends.
  */
-export default function SessionItem({session, expanded, onToggle, showUser}: SessionItemProps): JSX.Element {
+export default function SessionItem({
+  session,
+  expanded,
+  onToggle,
+  showUser,
+  onRevoke = undefined,
+}: SessionItemProps): JSX.Element {
   const {t, i18n} = useTranslation('sessions');
   const routes = useSessionRoutes();
   const notRecorded = t('details.notRecorded', 'Not recorded');
   const {browser, os, device: model, app} = describeUserAgent(session.userAgent);
-  // A mobile SDK's session is named by its device model alone; its operating system and applications are
-  // in the details. One without a model has no browser, so the application stands in for it.
-  const client = browser ?? session.participants[0]?.appName;
-  let device: string;
-  if (model) {
-    device = model;
-  } else if (client && os) {
-    device = t('device.browserOnOs', '{{browser}} on {{os}}', {browser: client, os});
-  } else {
-    device = client ?? os ?? t('device.unknown', 'Unknown device');
-  }
-  const userName = session.userDisplayName ?? session.userId;
+  const device = useSessionDevice(session);
+  const userName = session.subjectDisplayName ?? session.subjectId;
 
   const formatDateTime = (value: string): string =>
     new Date(value).toLocaleString(i18n.language, {dateStyle: 'medium', timeStyle: 'short'});
@@ -308,12 +307,30 @@ export default function SessionItem({session, expanded, onToggle, showUser}: Ses
             </DetailField>
             {showUser && (
               <DetailField label={t('details.user', 'User')}>
-                <Link component={RouterLink} to={routes.users.detail(session.userId)} underline="hover" variant="body2">
+                <Link
+                  component={RouterLink}
+                  to={routes.users.detail(session.subjectId)}
+                  underline="hover"
+                  variant="body2"
+                >
                   {userName}
                 </Link>
               </DetailField>
             )}
           </Box>
+          {onRevoke && (
+            <Box sx={{display: 'flex', justifyContent: 'flex-end', px: 2, pb: 2}}>
+              <Button
+                size="small"
+                variant="outlined"
+                color="error"
+                startIcon={<LogOut size={16} aria-hidden />}
+                onClick={onRevoke}
+              >
+                {t('item.revoke', 'Revoke session')}
+              </Button>
+            </Box>
+          )}
         </AccordionDetails>
       </Accordion>
     </Box>

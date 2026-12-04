@@ -53,9 +53,6 @@ var oauthEntityType = testutils.UserType{
 			"type":       "string",
 			"credential": true,
 		},
-		"sub": map[string]interface{}{
-			"type": "string",
-		},
 		"email": map[string]interface{}{
 			"type": "string",
 		},
@@ -109,7 +106,6 @@ func (suite *OAuthAuthTestSuite) SetupSuite() {
 	userAttributes := map[string]interface{}{
 		"username":   "oauthuser",
 		"password":   "Test@1234",
-		"sub":        "user123", // Must match OAuth user sub
 		"email":      "testuser@example.com",
 		"givenName":  "Test",
 		"familyName": "User",

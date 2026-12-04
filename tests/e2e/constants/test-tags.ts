@@ -61,6 +61,9 @@ export const TestTags = {
   /** Account suspension, lock and account security settings tests */
   ACCOUNT_STATUS: "@account-status",
 
+  /** Session listing and revocation tests */
+  SESSIONS: "@sessions",
+
   /** Wayfinder sample setup related tests */
   WAYFINDER: "@wayfinder",
 } as const;

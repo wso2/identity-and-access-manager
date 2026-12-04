@@ -124,7 +124,19 @@ Report bugs and feature requests through [GitHub issues](https://github.com/wso2
 See [CONTRIBUTING.md](CONTRIBUTING.md). Run `make help` for the available build, test, and run targets, and `make pr_checks` before opening a pull request.
 
 
+<<<<<<< 537b1b4bdde4694725cc663421ab48d57ee03c49
 ## Acknowledgements
+=======
+## Community
+
+* **Chat:** talk with ThunderID contributors in [`#thunderid-dev`](https://discord.com/channels/905194001349627914/1562155954521374752) on the LF Decentralized Trust Discord.
+* **Ideas and design:** start a thread on [GitHub Discussions](https://github.com/thunder-id/thunderid/discussions). Design decisions are recorded there, so bring anything that comes out of a Discord conversation back to a discussion.
+* **Bugs and feature requests:** open an [issue](https://github.com/thunder-id/thunderid/issues/new/choose).
+* **Security vulnerabilities:** do not report them in public channels. Follow the [security policy](SECURITY.md).
+
+
+## Governance
+>>>>>>> 9ca8ba0afa4431aad098fb9cc1736a3c056b5258
 
 This project is built on [ThunderID](https://github.com/thunder-id/thunderid), an open-source IAM stack.
 
