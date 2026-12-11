@@ -5996,7 +5996,7 @@ layout: {}
 resource_type: application
 id: 01900000-0000-7000-8000-000000000060
 name: Console
-description: Management application for ThunderID
+description: Management application
 type: browser
 ouId: 01900000-0000-7000-8000-000000000001
 projectId: 01900000-0000-7000-8000-000000000002

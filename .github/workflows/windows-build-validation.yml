@@ -13,7 +13,7 @@ permissions:
 
 env:
   GOFLAGS: "-mod=readonly"
-  PRODUCT_NAME: "ThunderID"
+  PRODUCT_NAME: "Choreo Identity & Access Management"
   PRODUCT_NAME_LOWER: "choreo-iam"
   NODE_VERSION: "lts/*"
   PNPM_VERSION: "latest"

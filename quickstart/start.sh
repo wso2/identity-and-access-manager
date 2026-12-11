@@ -20,6 +20,8 @@
 
 set -e
 
+PRODUCT_NAME="Choreo Identity & Access Management"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
@@ -49,7 +51,7 @@ kill_port "$DP_PORT"
 kill_port "$AUTH_DP_PORT"
 
 echo "========================================="
-echo "   ThunderID Quickstart"
+echo "   ${PRODUCT_NAME} Quickstart"
 echo "========================================="
 echo ""
 echo "⚡ Starting auth-dp..."

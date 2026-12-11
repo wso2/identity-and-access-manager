@@ -30,7 +30,7 @@ permissions:
 
 env:
   GOFLAGS: "-mod=readonly"
-  PRODUCT_NAME: "ThunderID"
+  PRODUCT_NAME: "Choreo Identity & Access Management"
   PRODUCT_NAME_LOWER: "choreo-iam"
 
 jobs:

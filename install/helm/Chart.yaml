@@ -16,7 +16,7 @@
 
 apiVersion: v2
 name: choreo-iam
-description: A Helm chart for ThunderID - Open-source IAM stack
+description: A Helm chart for Choreo Identity & Access Management
 type: application
 version: 2.0.0-m2
 appVersion: "2.0.0-m2"

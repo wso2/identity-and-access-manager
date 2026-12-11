@@ -1,8 +1,8 @@
-# This workflow validates ThunderID against the OpenID Foundation conformance suite.
+# This workflow validates the server against the OpenID Foundation conformance suite.
 #
 # The suite runs in Docker and drives a real browser through the authorization code flow, so
 # the server has to be reachable from inside the container on a hostname that matches both its
-# TLS certificate and its OIDC issuer. ThunderID derives the issuer from server.hostname/port
+# TLS certificate and its OIDC issuer. The server derives the issuer from server.hostname/port
 # in deployment.yaml and reads its listen address from the same place, so the harness patches
 # that file rather than passing a flag or an environment variable.
 #
@@ -40,7 +40,7 @@ concurrency:
 
 env:
   GOFLAGS: "-mod=readonly"
-  PRODUCT_NAME: "ThunderID"
+  PRODUCT_NAME: "Choreo Identity & Access Management"
   PRODUCT_NAME_LOWER: "choreo-iam"
   # The suite resolves this host to the runner via /etc/hosts and an extra_hosts entry in the
   # container. A dedicated name (rather than localhost) keeps the certificate SAN, the issuer
@@ -98,7 +98,7 @@ jobs:
           echo "127.0.0.1 ${THUNDERID_HOST}" | sudo tee -a /etc/hosts
           echo ">>> /etc/hosts entry added for ${THUNDERID_HOST}"
 
-      - name: 🏗️ Build ThunderID distribution
+      - name: 🏗️ Build distribution
         run: |
           make clean
           make build_frontend
@@ -113,7 +113,7 @@ jobs:
           echo "DIST_PATH=${DIST_PATH}" >> $GITHUB_ENV
           echo ">>> Distribution: ${DIST_PATH}"
 
-      - name: 🚀 Configure and start ThunderID
+      - name: 🚀 Configure and start the server
         run: |
           python3 tests/oidc-conformance/configure_server.py \
             "${DIST_PATH}" \
@@ -253,14 +253,14 @@ jobs:
               > conformance-suite-log.txt 2>&1 || true
           fi
 
-          echo "===== ThunderID server log (tail) ====="
+          echo "===== Server log (tail) ====="
           tail -n 200 thunderid-server-log.txt || true
 
-      - name: 🛑 Stop ThunderID
+      - name: 🛑 Stop the server
         if: always()
         run: |
           pkill -f thunderid || true
-          echo ">>> ThunderID stopped"
+          echo ">>> Server stopped"
 
       - name: 🛑 Stop the conformance suite
         if: always()

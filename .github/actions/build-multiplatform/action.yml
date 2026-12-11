@@ -1,6 +1,6 @@
 name: 'Build Multi-Platform'
 description: 'Builds product frontend, backend and quickstart for all supported platforms'
-author: 'The ThunderID Authors'
+author: 'Choreo Labs'
 
 runs:
   using: composite

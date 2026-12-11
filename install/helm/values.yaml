@@ -158,7 +158,7 @@ configuration:
     # Logical deployment identifier. Every record is scoped to it, so give each
     # deployment sharing a database its own value. Defaults to "default-deployment".
     identifier: ""
-    # Product name the server presents to clients. Defaults to "ThunderID".
+    # Product name the server presents to clients. Defaults to "Choreo Identity & Access Management".
     productName: ""
     # The organization unit that resources in a project are placed in, and that applications and
     # agents created without one go to. It is the organization unit the bootstrap creates. Don't
@@ -255,7 +255,7 @@ configuration:
   #         path under the Gate base path such as `assets/images/icon.svg`. The icon files
   #         themselves must be present in the Gate assets of the image.
   brand:
-    productName: "ThunderID"
+    productName: "Choreo Identity & Access Management"
     favicon:
       light: "assets/images/favicon.ico"
       dark: "assets/images/favicon-inverted.ico"

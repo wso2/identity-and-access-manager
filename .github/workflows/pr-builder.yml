@@ -29,7 +29,7 @@ concurrency:
 
 env:
   GOFLAGS: "-mod=readonly"
-  PRODUCT_NAME: "ThunderID"
+  PRODUCT_NAME: "Choreo Identity & Access Management"
   PRODUCT_NAME_LOWER: "choreo-iam"
   NODE_VERSION: "lts/*"
 
@@ -322,7 +322,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: quickstart-pack
-          path: target/dist/thunderid-[0-9]*.zip
+          path: target/dist/${{ env.PRODUCT_NAME_LOWER }}-[0-9]*.zip
           if-no-files-found: error
 
   test-backend-unit:

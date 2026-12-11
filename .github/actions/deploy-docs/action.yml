@@ -1,6 +1,6 @@
 name: '📚 Deploy Documentation to GitHub Pages'
 description: 'Deploy documentation to GitHub Pages'
-author: 'The ThunderID Authors'
+author: 'Choreo Labs'
 
 inputs:
   node-version:
