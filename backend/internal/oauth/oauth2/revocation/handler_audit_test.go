@@ -138,7 +138,8 @@ func (suite *RevocationHandlerAuditTestSuite) TestEveryExitPublishesOneEvent() {
 			name: "a revoked token", form: url.Values{"token": {testAuditRefresh}},
 			category: providers.EntityCategoryApp,
 			setup: func() {
-				suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID).
+				suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID, testAuditAppID,
+					audit.Actor{Type: audit.ActorTypeApplication, ID: testAuditAppID}).
 					Return(RevokeOutcomeRevoked, nil).Once()
 			},
 			status: http.StatusOK, actor: audit.Actor{Type: audit.ActorTypeApplication, ID: testAuditAppID},
@@ -148,7 +149,8 @@ func (suite *RevocationHandlerAuditTestSuite) TestEveryExitPublishesOneEvent() {
 			name: "an unknown token, by an agent", form: url.Values{"token": {"not-a-token"}},
 			category: providers.EntityCategoryAgent,
 			setup: func() {
-				suite.service.EXPECT().RevokeToken(mock.Anything, "not-a-token", "", testClientID).
+				suite.service.EXPECT().RevokeToken(mock.Anything, "not-a-token", "", testClientID, testAuditAppID,
+					mock.Anything).
 					Return(RevokeOutcomeRevoked, nil).Once()
 			},
 			status: http.StatusOK, actor: audit.Actor{Type: audit.ActorTypeAgent, ID: testAuditAppID},
@@ -158,7 +160,8 @@ func (suite *RevocationHandlerAuditTestSuite) TestEveryExitPublishesOneEvent() {
 			name: "another client's token", form: url.Values{"token": {testAuditRefresh}},
 			category: providers.EntityCategoryApp,
 			setup: func() {
-				suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID).
+				suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID, testAuditAppID,
+					mock.Anything).
 					Return(RevokeOutcomeNotOwned, nil).Once()
 			},
 			status: http.StatusBadRequest, actor: audit.Actor{Type: audit.ActorTypeApplication, ID: testAuditAppID},
@@ -168,7 +171,8 @@ func (suite *RevocationHandlerAuditTestSuite) TestEveryExitPublishesOneEvent() {
 			name: "a store failure", form: url.Values{"token": {testAuditRefresh}},
 			category: providers.EntityCategoryApp,
 			setup: func() {
-				suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID).
+				suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID, testAuditAppID,
+					mock.Anything).
 					Return(RevokeOutcomeRevoked, errors.New("deny list unavailable")).Once()
 			},
 			status:  http.StatusInternalServerError,
@@ -212,7 +216,8 @@ func (suite *RevocationHandlerAuditTestSuite) TestEveryExitPublishesOneEvent() {
 
 // A bus that fails to publish does not change the answer to a revocation request.
 func (suite *RevocationHandlerAuditTestSuite) TestAFailingBusDoesNotChangeTheAnswer() {
-	suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID).
+	suite.service.EXPECT().RevokeToken(mock.Anything, testAuditRefresh, "", testClientID, testAuditAppID,
+		mock.Anything).
 		Return(RevokeOutcomeRevoked, nil).Once()
 	bus := eventbusmock.NewEventBusInterfaceMock(suite.T())
 	bus.EXPECT().Publish(mock.Anything, mock.Anything).Return(errors.New("bus closed")).Once()

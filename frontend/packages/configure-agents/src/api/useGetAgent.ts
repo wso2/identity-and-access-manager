@@ -14,13 +14,20 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import {useQuery, type UseQueryResult} from '@tanstack/react-query';
+import {useQuery, type UseQueryOptions, type UseQueryResult} from '@tanstack/react-query';
 import {useConfig} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import AgentQueryKeys from '../constants/agent-query-keys';
 import type {Agent} from '../models/agent';
 
-export default function useGetAgent(agentId: string): UseQueryResult<Agent> {
+/**
+ * Reads an agent. A caller that reads it alongside the page that loaded it can poll it with `refetchInterval`,
+ * and skip the read on mount with `refetchOnMount`.
+ */
+export default function useGetAgent(
+  agentId: string,
+  options?: Pick<UseQueryOptions<Agent>, 'refetchInterval' | 'refetchOnMount'>,
+): UseQueryResult<Agent> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
 
@@ -37,5 +44,6 @@ export default function useGetAgent(agentId: string): UseQueryResult<Agent> {
       return response.data;
     },
     enabled: Boolean(agentId),
+    ...options,
   });
 }

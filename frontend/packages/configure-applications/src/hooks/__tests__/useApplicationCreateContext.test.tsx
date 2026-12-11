@@ -70,8 +70,6 @@ describe('useApplicationCreateContext', () => {
     setIsRecoveryFlowEnabled: vi.fn(),
     signOutFlowId: null,
     setSignOutFlowId: vi.fn(),
-    isSignOutFlowEnabled: false,
-    setIsSignOutFlowEnabled: vi.fn(),
     redirectUris: [],
     setRedirectUris: vi.fn(),
     postLogoutRedirectUris: [],

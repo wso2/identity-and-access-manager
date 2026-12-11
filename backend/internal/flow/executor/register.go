@@ -618,4 +618,6 @@ type sharingAdminProvider interface {
 type resourceAdminProvider interface {
 	ValidateDeleteAction(ctx context.Context, resourceServerID string, resourceID *string, id string) (
 		*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
+	GetUnshareRevocationTarget(ctx context.Context, resourceServerID string) (
+		*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
 }

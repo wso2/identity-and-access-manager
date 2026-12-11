@@ -76,6 +76,7 @@ describe.each([
 
     beforeEach(() => {
       vi.clearAllMocks();
+      mockHttpRequest.mockReset();
       mockProjectScope.mockReturnValue({});
     });
 
@@ -94,9 +95,16 @@ describe.each([
       expect(result.current.data).toEqual(items);
     });
 
-    it(`should list only the ${path} of the project the console works in`, async () => {
+    it(`should list the ${path} of the project and the ${path} that belong to no project`, async () => {
       mockProjectScope.mockReturnValue({projectId: 'project-1'});
-      mockHttpRequest.mockResolvedValueOnce(page([item(prefix, 0)], 1));
+      const inProject = {...item(prefix, 0), projectId: 'project-1'};
+      const inOrganization = item(prefix, 1);
+      const inOtherProject = {...item(prefix, 2), projectId: 'project-2'};
+      mockHttpRequest.mockImplementation(({url: requested}: {url: string}) =>
+        Promise.resolve(
+          requested.includes('projectId=') ? page([inProject], 1) : page([inOrganization, inOtherProject], 2),
+        ),
+      );
 
       const {result} = renderHook(() => useHook());
 
@@ -104,9 +112,13 @@ describe.each([
         expect(result.current.isSuccess).toBe(true);
       });
 
-      expect(mockHttpRequest).toHaveBeenCalledWith(
-        expect.objectContaining({url: url('limit=100&offset=0&include=display&projectId=project-1')}),
-      );
+      expect(mockHttpRequest).toHaveBeenCalledTimes(2);
+      expect(mockHttpRequest).toHaveBeenCalledWith({
+        url: url('limit=100&offset=0&include=display&projectId=project-1'),
+        method: 'GET',
+      });
+      expect(mockHttpRequest).toHaveBeenCalledWith({url: url('limit=100&offset=0&include=display'), method: 'GET'});
+      expect(result.current.data).toEqual([inProject, inOrganization]);
     });
 
     it(`should page through with offset until every ${kind} is loaded`, async () => {
