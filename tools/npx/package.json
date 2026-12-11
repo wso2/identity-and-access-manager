@@ -1,8 +1,14 @@
 {
   "private": false,
+<<<<<<< b1ebe5dee3f63b1985350dc6af7e10890ec4b706
   "name": "choreo-iam",
   "version": "1.1.1-next.0",
   "description": "ThunderID: Auth for Modern Apps and Agents — instantly via npx",
+=======
+  "name": "thunderid",
+  "version": "1.1.1",
+  "description": "ThunderID: Open source identity for humans, AI agents, and machines, instantly via npx",
+>>>>>>> 716a84cd39b67bedfb2a03f6d07a0b35f5bcdd97
   "keywords": [
     "thunderid",
     "cli",

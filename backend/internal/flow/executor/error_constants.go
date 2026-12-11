@@ -1892,6 +1892,33 @@ var (
 			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
 		},
 	}
+	// errResourceServerUnshareNotAllowed is returned when a resource server unshare cannot be planned.
+	errResourceServerUnshareNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1145",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed",
+			DefaultValue: "Resource server unshare not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed_description",
+			DefaultValue: "The tokens the organization units lose with the resource server could not be found",
+		},
+	}
+
+	// ErrEmailDeliveryFailed is returned when the email provider could not deliver the email.
+	ErrEmailDeliveryFailed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1146",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.email_delivery_failed",
+			DefaultValue: "Email could not be delivered",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.email_delivery_failed_description",
+			DefaultValue: "The email provider did not accept the email. Try again later",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

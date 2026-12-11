@@ -144,6 +144,8 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
     resourcePath: `resource-servers/${resourceServerId}`,
     enabled: Boolean(resourceServerId) && accessTabOpened,
     wordingNamespace: 'resourceServers',
+    // Unsharing a resource server revokes the tokens issued for it in the units that lose it.
+    revokesOnUnshare: true,
   });
 
   const [editedFields, setEditedFields] = useState<Partial<EditedFields>>({});

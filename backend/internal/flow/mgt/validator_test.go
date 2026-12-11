@@ -1692,11 +1692,11 @@ func (s *ValidatorTestSuite) TestValidateModeFlowTypes_CredentialSetter() {
 	}
 }
 
-// The access change validator plans a role permission change, a role unshare or a mandate removal only in a system
-// flow.
+// The access change validator plans a role permission change, a role unshare, a resource server unshare or a mandate
+// removal only in a system flow.
 func (s *ValidatorTestSuite) TestValidateModeFlowTypes_AccessChangeValidator() {
 	for _, mode := range []string{executor.ExecutorModeRolePermissionRemoval, executor.ExecutorModeRoleUnshare,
-		executor.ExecutorModeMandateRemoval} {
+		executor.ExecutorModeResourceServerUnshare, executor.ExecutorModeMandateRemoval} {
 		s.Run(mode, func() {
 			nodes := companionNodes(executor.ExecutorNameAccessChangeValidator)
 			nodes[1].Executor.Mode = mode
@@ -3179,6 +3179,63 @@ func (s *ValidatorTestSuite) TestValidateCompanionExecutors_ReportsInNameOrder()
 
 		s.Require().NotNil(err)
 		s.Equal(executor.ExecutorNameAttributeVerification, err.ErrorDescription.Params["executorName"])
+	}
+}
+
+// Only an administrator-initiated flow binds the subject its caller names, so only it may verify an agent
+// owner's contact.
+// A user's own email or mobile number may be verified in any flow type, as before.
+func (s *ValidatorTestSuite) TestValidateAttributeVerificationExecutor_AgentOwner() {
+	const flowTypeKey = "error.flowmgtservice.agent_owner_verification_flow_type_description"
+	attribute := func(value string, constant bool) []providers.InputDefinition {
+		return []providers.InputDefinition{{Identifier: "attribute", Type: "TEXT_INPUT", Required: true,
+			DefaultValue: value, Constant: constant}}
+	}
+
+	tests := []struct {
+		name     string
+		flowType providers.FlowType
+		mode     string
+		inputs   []providers.InputDefinition
+		wantKey  string
+	}{
+		{"OwnerInAdminInitiated", providers.FlowTypeAdminInitiated, executormeta.ExecutorModePrepare,
+			attribute("owner", true), ""},
+		{"OwnerInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, attribute("owner", true),
+			flowTypeKey},
+		{"OwnerNotConstantInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, attribute("owner", false),
+			flowTypeKey},
+		{"OwnerInRegistration", providers.FlowTypeRegistration, executormeta.ExecutorModePrepare,
+			attribute("owner", true), flowTypeKey},
+		{"OwnerInRecovery", providers.FlowTypeRecovery, executormeta.ExecutorModePrepare, attribute("owner", true),
+			flowTypeKey},
+		{"OwnerInUserOnboarding", providers.FlowTypeUserOnboarding, executormeta.ExecutorModePrepare,
+			attribute("owner", true), flowTypeKey},
+		{"RecordNodeIgnored", providers.FlowTypeSelf, executormeta.ExecutorModeRecord, attribute("owner", true), ""},
+		{"EmailInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, attribute("email", false), ""},
+		{"EmailInAdminInitiated", providers.FlowTypeAdminInitiated, executormeta.ExecutorModePrepare,
+			attribute("email", false), ""},
+		{"CallerNamesAttributeInSelf", providers.FlowTypeSelf, executormeta.ExecutorModePrepare, nil, ""},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			nodes := []providers.NodeDefinition{{
+				ID: "prepare_verification", Type: string(common.NodeTypeTaskExecution),
+				Executor: &providers.ExecutorDefinition{Name: executormeta.ExecutorNameAttributeVerification,
+					Mode: tc.mode, Inputs: tc.inputs},
+			}}
+
+			err := s.v.validateExecutorSpecificConstraints(&nodes[0], nodeIndexFor(nodes), nodes, tc.flowType)
+
+			if tc.wantKey == "" {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+			s.Equal(tc.wantKey, err.ErrorDescription.Key)
+			s.Equal("prepare_verification", err.ErrorDescription.Params["nodeID"])
+		})
 	}
 }
 

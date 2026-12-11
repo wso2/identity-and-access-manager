@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/thunder-id/thunderid/internal/connection/httpconnection"
+	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/flow/executormeta"
@@ -49,6 +50,9 @@ const (
 	ouIDInputIdentifier     = "ouId"
 	ouHandleInputIdentifier = "ouHandle"
 )
+
+// attributeVerificationInputIdentifier is the input naming the attribute AttributeVerificationExecutor verifies.
+const attributeVerificationInputIdentifier = "attribute"
 
 // FlowValidatorInterface defines the contract for validating flow definitions.
 type FlowValidatorInterface interface {
@@ -314,14 +318,15 @@ var companionExecutors = map[string][]companionExecutor{
 // modeFlowTypes limits an executor mode to fewer flow types than the executor supports. The credential setter
 // runs a credential reset only in an administrator-initiated flow. Identity governance suspends and unsuspends
 // only in an administration flow; a recovery flow runs only unlock.
-// The access change validator plans a role permission change, a role unshare or a mandate removal only in a system
-// flow. The role executor
+// The access change validator plans a role permission change, a role unshare, a resource server unshare or a
+// mandate removal only in a system flow. The role executor
 // selects roles only in an invitation flow, and assigns them there or in a sign-up flow. The sharing executor
 // authorizes a share only in an invitation flow.
 var modeFlowTypes = map[string]map[string][]providers.FlowType{
 	executormeta.ExecutorNameAccessChangeValidator: {
 		executormeta.ExecutorModeRolePermissionRemoval: {providers.FlowTypeSystem},
 		executormeta.ExecutorModeRoleUnshare:           {providers.FlowTypeSystem},
+		executormeta.ExecutorModeResourceServerUnshare: {providers.FlowTypeSystem},
 		executormeta.ExecutorModeMandateRemoval:        {providers.FlowTypeSystem},
 	},
 	executormeta.ExecutorNameCredentialSetter: {
@@ -1551,6 +1556,36 @@ func (v *flowValidator) validateExecutorSpecificConstraints(
 		return validateAgentTypeResolverExecutor(node)
 	case executormeta.ExecutorNameRole:
 		return validateRoleExecutor(node, flowType)
+	case executormeta.ExecutorNameAttributeVerification:
+		return validateAttributeVerificationExecutor(node, flowType)
+	}
+	return nil
+}
+
+// validateAttributeVerificationExecutor refuses a prepare node that verifies an agent owner's contact outside an
+// administrator-initiated flow. On a prepare node an attribute of owner names the agent owner, and only that flow
+// type can verify one: every other flow type runs as a runtime caller, which the attribute verification service
+// refuses an agent owner to, so the flow could never succeed.
+func validateAttributeVerificationExecutor(
+	node *providers.NodeDefinition, flowType providers.FlowType,
+) *tidcommon.ServiceError {
+	if node.Executor.Mode != executormeta.ExecutorModePrepare || flowType == providers.FlowTypeAdminInitiated {
+		return nil
+	}
+	for _, input := range node.Executor.Inputs {
+		if input.Identifier != attributeVerificationInputIdentifier ||
+			input.DefaultValue != entity.AgentOwnerVerificationAttribute {
+			continue
+		}
+		return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.agent_owner_verification_flow_type_description",
+			DefaultValue: "Node '{{param(nodeID)}}': executor '{{param(executorName)}}' verifies an agent owner's " +
+				"contact only in an ADMIN_INITIATED flow",
+			Params: map[string]string{
+				"nodeID":       node.ID,
+				"executorName": node.Executor.Name,
+			},
+		})
 	}
 	return nil
 }
