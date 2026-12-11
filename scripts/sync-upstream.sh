@@ -52,6 +52,25 @@
 # on top of the source tip (R above), the merge's second parent. Paths under
 # KEEP_PATH are not rewritten: the proposal takes the target's copy of them.
 #
+# REBRAND. The docs site here is the Choreo Identity and Access Manager, not
+# ThunderID: scripts/rebrand.py renames the product, its repository links and
+# the links to pages this site does not host, in the docs pages. It runs with
+# the relicense step, on both sides of the upstream change, for the same
+# reason: a page upstream edits merges without conflicting on the name, and a
+# page upstream adds arrives renamed. After the merge, a file the proposal
+# changes that rebrand.py would still rewrite (a rule it lacks) is called out
+# in the pull request. A person's commit on SYNC_BRANCH, which the sync leaves
+# alone, is checked the same way on each run while it is held: a conflict
+# resolved with upstream's side brings the name back, and the run says so in
+# a comment on the pull request, once per head commit.
+#
+# RULES. What the docs rebrand replaced or removed, rather than renamed, is
+# never taken from upstream: RULES lists those paths, each kept exactly as on
+# TARGET_BRANCH like KEEP_PATH, so upstream can neither override our copy nor
+# bring back a file we removed. A "keep" path's upstream changes are listed in
+# the pull request to port by hand; an "ignore" path's are only noted. Read
+# the file's header for the format.
+#
 # HISTORY MODE (MERGE_HISTORY=true). The sync commit is a merge commit instead:
 # the same tree, but with the source tip as its second parent, so every
 # upstream commit, with its author, date and message, becomes part of the
@@ -147,7 +166,12 @@
 #   RELICENSE       The header rewrite run on both sides of the upstream change
 #                   (RELICENSE above); empty skips it [scripts/relicense.py
 #                   next to this script]
-#   DB_PATH         Schema and migration scripts; a change here is called out
+#   REBRAND         The docs rename run on both sides of the upstream change
+#                   (REBRAND above); empty skips it [scripts/rebrand.py next
+#                   to this script]
+#   RULES           Paths kept at TARGET_BRANCH's version (RULES above); empty
+#                   reads none [scripts/sync-upstream.rules next to this script]
+#   DB_PATH        Schema and migration scripts; a change here is called out
 #                   in the pull request as needing a migration
 #                   [backend/dbscripts]
 #   BREAKING_LABEL  A merged pull request with a label starting with this is
@@ -182,6 +206,8 @@ SYNC_BRANCH="${SYNC_BRANCH:-upstream-sync}"
 SOURCE_FILE="${SOURCE_FILE:-.thunderid-source}"
 KEEP_PATH="${KEEP_PATH-.github/workflows}"
 RELICENSE="${RELICENSE-$(dirname "$0")/relicense.py}"
+REBRAND="${REBRAND-$(dirname "$0")/rebrand.py}"
+RULES="${RULES-$(dirname "$0")/sync-upstream.rules}"
 # Upstream commits that change this path need a token allowed to push
 # workflow changes; the notice below counts them.
 WORKFLOWS_DIR=".github/workflows"
@@ -215,6 +241,57 @@ output()  { [ -n "${GITHUB_OUTPUT:-}" ] && echo "$1=$2" >> "$GITHUB_OUTPUT" || t
 short()   { git rev-parse --short "$1"; }
 
 git rev-parse --git-dir >/dev/null 2>&1 || fail "Run this from inside a clone of the repository that holds $TARGET_BRANCH."
+
+# The paths kept at TARGET_BRANCH's version: KEEP_PATH's, then RULES'. IGNORED
+# is the part of them whose upstream changes are only noted, never offered.
+KEPT=()
+IGNORED=()
+for p in $KEEP_PATH; do KEPT+=("${p%/}"); done
+if [ -n "$RULES" ]; then
+  [ -f "$RULES" ] || fail "RULES names $RULES, which does not exist. Set RULES= to sync without it."
+  while read -r verb path extra; do
+    case "$verb" in
+      ""|"#"*) continue ;;
+    esac
+    [ -n "$path" ] && [ -z "$extra" ] || fail "$RULES: expected a verb and one path, got: $verb $path $extra"
+    case "$verb" in
+      keep) KEPT+=("${path%/}") ;;
+      ignore) KEPT+=("${path%/}"); IGNORED+=("${path%/}") ;;
+      *) fail "$RULES: unknown rule '$verb' (keep or ignore)" ;;
+    esac
+  done < "$RULES"
+fi
+# What the pull request calls the kept paths.
+KEPT_DESC=""
+[ -n "$KEEP_PATH" ] && KEPT_DESC="\`$(echo $KEEP_PATH | sed 's#/*$#/#; s# #/`, `#g')\`"
+[ -n "$RULES" ] && KEPT_DESC="${KEPT_DESC:+$KEPT_DESC and }the paths \`${RULES#./}\` lists"
+
+# Filters a list of paths, one per line: the ones under any of the paths given
+# after --, or with -v the ones under none of them.
+under() {
+  local invert=false; [ "$1" = -v ] && { invert=true; shift; }
+  shift   # --
+  # The list goes through the environment: BSD awk refuses a newline in -v.
+  UNDER_LIST="$(printf '%s\n' "$@")" awk -v inv="$invert" '
+    BEGIN { n = split(ENVIRON["UNDER_LIST"], k, "\n") }
+    { hit = 0; for (i = 1; i <= n; i++) if (k[i] != "" && ($0 == k[i] || index($0, k[i] "/") == 1)) { hit = 1; break } }
+    (hit && inv == "false") || (!hit && inv == "true")'
+}
+
+# The docs files COMMIT changes against TARGET that rebrand.py would still
+# rewrite, one per line: an upstream product name the rebrand did not reach.
+# Nothing when REBRAND is empty.
+brand_left() {
+  [ -n "$REBRAND" ] || return 0
+  local commit=$1 dir="$TMP/brand-$1" path
+  mkdir -p "$dir"
+  git diff --name-only --diff-filter=AM "$TARGET" "$commit" -- docs > "$dir.list"
+  while IFS= read -r path; do
+    mkdir -p "$dir/$(dirname "$path")"
+    git cat-file blob "$commit:$path" > "$dir/$path"
+  done < "$dir.list"
+  (cd "$dir" && python3 -I "$OLDPWD/$REBRAND" --check --files-from "$dir.list" 2>/dev/null) || true
+}
 
 TRK="refs/sync-upstream"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/sync-upstream.XXXXXX")
@@ -450,6 +527,36 @@ if [ -n "$HEAD_SHA" ] && [ "$(git rev-parse -q --verify "$HEAD_SHA^" 2>/dev/null
   exit 0
 fi
 
+# A person's commit on SYNC_BRANCH (a conflict resolved by hand, most often)
+# is not regenerated, so the rebrand never ran over it. Check it the same way
+# as a proposal, and say on the pull request, once per head, which docs files
+# carry the upstream product name, so it is fixed before the merge.
+check_held_brand() {
+  local left pr
+  left=$(brand_left "$HEAD_SHA")
+  [ -n "$left" ] || { log "No upstream product name in the docs $SYNC_BRANCH changes."; return 0; }
+  echo "::warning::$(echo "$left" | wc -l | tr -d ' ') docs file(s) on $SYNC_BRANCH still carry the upstream product name: $(echo "$left" | paste -sd' ' -)"
+  summary "🏷️ $(echo "$left" | wc -l | tr -d ' ') docs file(s) on \`$SYNC_BRANCH\` still carry the upstream product name; run \`scripts/rebrand.py\` on them before merging."
+  $DRY_RUN && return 0
+  pr=$(open_pr)
+  case "$pr" in ""|unknown) return 0 ;; esac
+  gh api "repos/$GH_REPO/issues/$pr/comments" --paginate --jq '.[].body' 2>/dev/null \
+    | grep -q "<!-- upstream-sync-brand: $HEAD_SHA -->" && return 0
+  {
+    echo "### 🏷️ Product name left in the docs"
+    echo
+    echo "\`$(short "$HEAD_SHA")\`, the head of \`$SYNC_BRANCH\`, has docs files that still name ThunderID where \`scripts/rebrand.py\` would rename it, most likely from resolving a conflict with upstream's side. Run this on \`$SYNC_BRANCH\` and commit the result before merging, or teach \`scripts/rebrand.py\` the exception if the name is right as it is:"
+    echo
+    echo '```bash'
+    echo "python3 scripts/rebrand.py $(echo "$left" | paste -sd' ' -)"
+    echo '```'
+    echo
+    echo "<!-- upstream-sync-brand: $HEAD_SHA -->"
+  } > "$TMP/brand-comment"
+  gh pr comment "$pr" --body-file "$TMP/brand-comment" >/dev/null \
+    && log "Noted the upstream product name left in $(echo "$left" | wc -l | tr -d ' ') docs file(s) on #$pr" || true
+}
+
 # ---------------------------------------------------------------------------
 # Respect a person's work on SYNC_BRANCH. While its pull request is open, any
 # commit on it that lacks the trailer was pushed by someone resolving or
@@ -466,6 +573,7 @@ if [ -n "$HEAD_SHA" ]; then
     output changed false
     output held true
     summary "✋ \`$SYNC_BRANCH\` carries a manual commit (\`$(short "$HUMAN")\`) and its pull request is open, so it was not regenerated. Merge or close the pull request to let the next sync through."
+    check_held_brand
     exit 0
   fi
 fi
@@ -491,17 +599,26 @@ if $MERGE_HISTORY; then
 fi
 
 # ---------------------------------------------------------------------------
-# Relicense both sides of the upstream change (RELICENSE in the header). For
-# each path that differs between BASE and SOURCE, the file is taken out of the
-# object store, rewritten, and put back into a copy of that side's tree; the
-# merge below then runs on the two copies. Paths that did not change upstream
-# are not touched: the merge takes TARGET's version of those as it is.
+# Relicense and rebrand both sides of the upstream change (RELICENSE and
+# REBRAND in the header). For each path that differs between BASE and SOURCE,
+# the file is taken out of the object store, rewritten, and put back into a
+# copy of that side's tree; the merge below then runs on the two copies. Paths
+# that did not change upstream are not touched: the merge takes TARGET's
+# version of those as it is.
 # ---------------------------------------------------------------------------
 MERGE_BASE=$BASE
 MERGE_SOURCE=$SOURCE
 RELICENSED=0
-relicense_side() {   # relicense_side <commit> -> prints the rewritten tree's commit
-  local commit=$1 dir="$TMP/relicense-$2" list="$TMP/relicense-$2.list" path mode sha new n=0
+REBRANDED=0
+# The rewrites to run, as "name<TAB>script" lines.
+REWRITES=""
+[ -n "$RELICENSE" ] && REWRITES="${REWRITES}relicensed	$RELICENSE
+"
+[ -n "$REBRAND" ] && REWRITES="${REWRITES}rebranded	$REBRAND
+"
+rewrite_side() {   # rewrite_side <commit> <side> -> prints the rewritten tree's commit
+  local commit=$1 dir="$TMP/rewrite-$2" list="$TMP/rewrite-$2.list" path mode new n=0 name script
+  local relicensed=0 rebranded=0
   mkdir -p "$dir"
   : > "$list"
   while IFS= read -r path; do
@@ -511,9 +628,20 @@ relicense_side() {   # relicense_side <commit> -> prints the rewritten tree's co
     echo "$path" >> "$list"
   done < "$TMP/changed"
   [ -s "$list" ] || { echo "$commit"; return 0; }
-  (cd "$dir" && python3 -I "$OLDPWD/$RELICENSE" --files-from "$list" > "$list.changed" 2> "$list.log") \
-    || { cat "$list.log" >&2; fail "$RELICENSE failed on the $2 side."; }
-  export GIT_INDEX_FILE="$TMP/relicense-$2.index"
+  : > "$list.changed"
+  while IFS=$'\t' read -r name script; do
+    [ -n "$name" ] || continue
+    (cd "$dir" && python3 -I "$OLDPWD/$script" --files-from "$list" > "$list.$name" 2> "$list.log") \
+      || { cat "$list.log" >&2; fail "$script failed on the $2 side."; }
+    cat "$list.$name" >> "$list.changed"
+    # Runs in a command substitution, so the counts go through a file.
+    n=$(wc -l < "$list.$name" | tr -d ' ')
+    echo "$n" >> "$TMP/$name"
+    case "$name" in relicensed) relicensed=$n ;; rebranded) rebranded=$n ;; esac
+  done <<<"$REWRITES"
+  sort -u -o "$list.changed" "$list.changed"
+  n=0
+  export GIT_INDEX_FILE="$TMP/rewrite-$2.index"
   git read-tree "$commit"
   while IFS= read -r path; do
     mode=$(git ls-tree "$commit" -- "$path" | cut -d' ' -f1)
@@ -523,43 +651,49 @@ relicense_side() {   # relicense_side <commit> -> prints the rewritten tree's co
   done < "$list.changed"
   local tree; tree=$(git write-tree)
   unset GIT_INDEX_FILE
-  # Runs in a command substitution, so the count goes through a file.
-  echo "$n" >> "$TMP/relicensed"
   [ "$n" -gt 0 ] || { echo "$commit"; return 0; }
   if [ "$2" = source ] && $MERGE_HISTORY; then
     # The commit the proposal keeps (R in the header): between the source
-    # commits and the merge, so the header change is a commit of its own.
-    git commit-tree "$tree" -p "$commit" -F - <<EOF
-Relicense the upstream changes to the Choreo Labs header
-
-Rewrites the header of $n file(s) that $SOURCE_BRANCH changed in
-$(short "$BASE")..$(short "$SOURCE") with scripts/relicense.py, so the merge that
-follows carries no upstream header.
-
-$TRAILER: $SOURCE
-EOF
+    # commits and the merge, so the rewrite is a commit of its own.
+    {
+      if [ "$rebranded" -gt 0 ]; then
+        echo "Relicense and rebrand the upstream changes"
+        echo
+        echo "Of the files that $SOURCE_BRANCH changed in $(short "$BASE")..$(short "$SOURCE"),"
+        echo "rewrites the header of $relicensed file(s) with scripts/relicense.py and"
+        echo "the product name in $rebranded docs file(s) with scripts/rebrand.py, so the"
+        echo "merge that follows carries no upstream header or name."
+      else
+        echo "Relicense the upstream changes to the Choreo Labs header"
+        echo
+        echo "Rewrites the header of $relicensed file(s) that $SOURCE_BRANCH changed in"
+        echo "$(short "$BASE")..$(short "$SOURCE") with scripts/relicense.py, so the merge that"
+        echo "follows carries no upstream header."
+      fi
+      echo
+      echo "$TRAILER: $SOURCE"
+    } | git commit-tree "$tree" -p "$commit" -F -
   else
-    git commit-tree "$tree" -p "$commit" -m "Relicensed copy of $commit for the merge"
+    git commit-tree "$tree" -p "$commit" -m "Rewritten copy of $commit for the merge"
   fi
 }
-if [ -n "$RELICENSE" ]; then
-  [ -f "$RELICENSE" ] || fail "RELICENSE names $RELICENSE, which does not exist. Set RELICENSE= to sync without the header rewrite."
-  command -v python3 >/dev/null 2>&1 || fail "python3 is needed for the relicense step ($RELICENSE)."
+if [ -n "$REWRITES" ]; then
+  for script in $RELICENSE $REBRAND; do
+    [ -f "$script" ] || fail "$script does not exist. Set RELICENSE= or REBRAND= to sync without that rewrite."
+  done
+  command -v python3 >/dev/null 2>&1 || fail "python3 is needed for the relicense and rebrand steps."
   # Without rename detection, so a file upstream renamed is rewritten under
   # both names: the old one on the base side, the new one on the source side.
-  git diff --no-renames --name-only "$BASE" "$SOURCE" > "$TMP/changed"
   # Kept paths take the target's copy below, so they need no rewrite; and in
-  # history mode it keeps the relicense commit free of workflow changes.
-  for p in $KEEP_PATH; do
-    grep -v -e "^$p/" -e "^$p\$" "$TMP/changed" > "$TMP/changed.kept" || true
-    mv "$TMP/changed.kept" "$TMP/changed"
-  done
-  log "Relicensing both sides of the $(wc -l < "$TMP/changed" | tr -d ' ') path(s) upstream changed"
-  : > "$TMP/relicensed"
-  MERGE_BASE=$(relicense_side "$BASE" base)
-  MERGE_SOURCE=$(relicense_side "$SOURCE" source)
+  # history mode it keeps the rewrite commit free of workflow changes.
+  git diff --no-renames --name-only "$BASE" "$SOURCE" | under -v -- ${KEPT[@]+"${KEPT[@]}"} > "$TMP/changed"
+  log "Relicensing and rebranding both sides of the $(wc -l < "$TMP/changed" | tr -d ' ') path(s) upstream changed"
+  : > "$TMP/relicensed"; : > "$TMP/rebranded"
+  MERGE_BASE=$(rewrite_side "$BASE" base)
+  MERGE_SOURCE=$(rewrite_side "$SOURCE" source)
   RELICENSED=$(awk '{s+=$1} END {print s+0}' "$TMP/relicensed")
-  log "Rewrote the header of $RELICENSED file(s) across both sides"
+  REBRANDED=$(awk '{s+=$1} END {print s+0}' "$TMP/rebranded")
+  log "Rewrote the header of $RELICENSED file(s) and the product name in $REBRANDED file(s) across both sides"
 fi
 # In history mode the rewritten source side is a commit the proposal keeps.
 RELICENSE_COMMIT=""
@@ -576,21 +710,23 @@ set -e
 [ "$RC" -le 1 ] || fail "git merge-tree failed (exit $RC). Needs git >= 2.40."
 TREE=$(head -1 "$TMP/merge")
 # With --name-only, the conflicted paths follow the tree id, up to a blank line.
-# A conflict under KEEP_PATH does not count: that path is replaced below.
+# A conflict under a kept path does not count: that path is replaced below.
 CONFLICTS=$(awk 'NR>1 && /^$/{exit} NR>1' "$TMP/merge")
 SKIPPED=""
-if [ -n "$KEEP_PATH" ]; then
-  CONFLICTS=$(printf '%s\n' "$CONFLICTS" | grep -v "^$KEEP_PATH/" || true)
-  # Upstream changes to KEEP_PATH, reported in the pull request and left out.
-  SKIPPED=$(git diff --name-status "$BASE" "$SOURCE" -- "$KEEP_PATH")
+PORTABLE=""; NOT_CARRIED=""
+if [ ${#KEPT[@]} -gt 0 ]; then
+  CONFLICTS=$(printf '%s\n' "$CONFLICTS" | under -v -- "${KEPT[@]}" | sed '/^$/d')
+  # Upstream changes to the kept paths, reported in the pull request and left out.
+  SKIPPED=$(git diff --name-status "$BASE" "$SOURCE" -- "${KEPT[@]}")
   # Split for the pull request: a change a person could port (a file the
   # target has, whose copy stays; or a file upstream added) and a change to a
-  # file the target deliberately does not carry, which is only noted.
-  PORTABLE=""; NOT_CARRIED=""
+  # file the target deliberately does not carry or take from upstream (an
+  # "ignore" rule), which is only noted.
   while IFS=$'\t' read -r st p1 p2; do
     [ -n "$st" ] || continue
     path=${p2:-$p1}
-    if [ "${st#A}" != "$st" ] || git cat-file -e "$TARGET:$path" 2>/dev/null; then
+    if [ -z "$(echo "$path" | under -- ${IGNORED[@]+"${IGNORED[@]}"})" ] \
+       && { [ "${st#A}" != "$st" ] || git cat-file -e "$TARGET:$path" 2>/dev/null; }; then
       PORTABLE="$PORTABLE$st	$path
 "
     else
@@ -600,17 +736,15 @@ if [ -n "$KEEP_PATH" ]; then
   done <<<"$SKIPPED"
 fi
 
-# Build the final tree: KEEP_PATH exactly as on TARGET_BRANCH, plus the
-# recorded source.
+# Build the final tree: the kept paths exactly as on TARGET_BRANCH (present,
+# or absent), plus the recorded source.
 printf 'repository %s\nbranch %s\ncommit %s\n' "$SOURCE_REPO" "$SOURCE_BRANCH" "$SOURCE" > "$TMP/source"
 BLOB=$(git hash-object -w "$TMP/source")
 export GIT_INDEX_FILE="$TMP/index"
 git read-tree "$TREE"
-if [ -n "$KEEP_PATH" ]; then
-  git ls-files -z -- "$KEEP_PATH" | xargs -0 git update-index --force-remove --
-  if git cat-file -e "$TARGET:$KEEP_PATH" 2>/dev/null; then
-    git read-tree --prefix="$KEEP_PATH/" "$TARGET:$KEEP_PATH"
-  fi
+if [ ${#KEPT[@]} -gt 0 ]; then
+  git ls-files -z -- "${KEPT[@]}" | xargs -0 git update-index --force-remove --
+  git ls-tree -r -z "$TARGET" -- "${KEPT[@]}" | git update-index -z --index-info
 fi
 git update-index --add --cacheinfo "100644,$BLOB,$SOURCE_FILE"
 
@@ -673,8 +807,7 @@ if [ -n "$CONFLICTS" ]; then
   log "Conflicts in $(echo "$CONFLICTS" | wc -l | tr -d ' ') file(s):"
   echo "$CONFLICTS" | sed 's/^/      /'
 fi
-[ -n "$SKIPPED" ] && log "Left out $(echo "$SKIPPED" | wc -l | tr -d ' ') upstream change(s) under $KEEP_PATH/"
-: "$RELICENSED"
+[ -n "$SKIPPED" ] && log "Left out $(echo "$SKIPPED" | wc -l | tr -d ' ') upstream change(s) to kept paths"
 
 if $MERGE_HISTORY; then
   SUBJECT="Merge $SOURCE_BRANCH@$(short "$SOURCE") from $SOURCE_SLUG"
@@ -687,10 +820,10 @@ fi
   echo
   if $MERGE_HISTORY; then
     echo "Merges $NEW new commit(s) from $SOURCE_REPO $SOURCE_BRANCH,"
-    echo "$(short "$BASE")..$(short "$SOURCE"), keeping their history.${KEEP_PATH:+ $KEEP_PATH/ is kept as it was.}"
+    echo "$(short "$BASE")..$(short "$SOURCE"), keeping their history.${KEPT_DESC:+ $(echo "$KEPT_DESC" | tr -d '\`') are kept as they were.}"
   else
     echo "Applies $NEW new commit(s) from $SOURCE_REPO $SOURCE_BRANCH,"
-    echo "$(short "$BASE")..$(short "$SOURCE").${KEEP_PATH:+ $KEEP_PATH/ is kept as it was.}"
+    echo "$(short "$BASE")..$(short "$SOURCE").${KEPT_DESC:+ $(echo "$KEPT_DESC" | tr -d '\`') are kept as they were.}"
   fi
   if [ "$RELICENSED" -gt 0 ]; then
     echo
@@ -701,6 +834,11 @@ fi
       echo "The Choreo Labs header is kept: $RELICENSED upstream file(s) were relicensed"
       echo "with scripts/relicense.py before the merge."
     fi
+  fi
+  if [ "$REBRANDED" -gt 0 ]; then
+    echo
+    echo "The docs keep our product name: $REBRANDED upstream file(s) were rebranded"
+    echo "with scripts/rebrand.py before the merge."
   fi
   if [ -n "$CONFLICTS" ]; then
     echo
@@ -720,11 +858,12 @@ COMMIT=$(git commit-tree "$TREE" "${PARENTS[@]}" -F "$TMP/message")
 log "Proposal: $(short "$COMMIT") on $TARGET_BRANCH@$(short "$TARGET")$($MERGE_HISTORY && echo ", a merge of $SOURCE_BRANCH@$(short "$SOURCE")")"
 git diff --stat "$TARGET" "$COMMIT" | tail -1 | sed 's/^/      /'
 
-# The tree never changes KEEP_PATH, whichever mode. In one-commit mode that is
-# what makes GITHUB_TOKEN enough; in history mode the pushed upstream commits
-# may still touch it (see WORKFLOW_COMMITS). Checked, not assumed.
-if [ -n "$KEEP_PATH" ] && ! git diff --quiet "$TARGET" "$COMMIT" -- "$KEEP_PATH"; then
-  fail "Internal error: the proposal changes $KEEP_PATH/, which the sync must keep as it is on $TARGET_BRANCH."
+# The tree never changes a kept path, whichever mode. For KEEP_PATH, in
+# one-commit mode, that is what makes GITHUB_TOKEN enough; in history mode the
+# pushed upstream commits may still touch it (see WORKFLOW_COMMITS). Checked,
+# not assumed.
+if [ ${#KEPT[@]} -gt 0 ] && ! git diff --quiet "$TARGET" "$COMMIT" -- "${KEPT[@]}"; then
+  fail "Internal error: the proposal changes a kept path ($(git diff --name-only "$TARGET" "$COMMIT" -- "${KEPT[@]}" | head -3 | paste -sd, -)), which the sync must keep as it is on $TARGET_BRANCH."
 fi
 # The merge saw relicensed trees; the proposal must carry no upstream header.
 # Both lines of it are checked, so a header the rewrite does not recognise
@@ -735,6 +874,12 @@ if [ -n "$RELICENSE" ]; then
   [ -z "$LEAKED" ] || fail "The proposal adds an upstream header line the relicense step did not rewrite; fix $RELICENSE first:
 $LEAKED"
 fi
+# The merge saw rebranded trees, so the proposal should carry no upstream
+# product name in the docs. A file rebrand.py would still rewrite is not
+# fatal (the name may predate this batch, or need a rule rebrand.py lacks),
+# but the pull request calls it out.
+BRAND_LEFT=$(brand_left "$COMMIT")
+[ -n "$BRAND_LEFT" ] && echo "::warning::$(echo "$BRAND_LEFT" | wc -l | tr -d ' ') docs file(s) in the proposal still carry the upstream product name; the pull request lists them."
 output history "$MERGE_HISTORY"
 output workflow_commits "$WORKFLOW_COMMITS"
 
@@ -783,6 +928,22 @@ pr_body() {
     else
       echo "The Choreo Labs license header is kept: \`scripts/relicense.py\` rewrote the header of $RELICENSED upstream file(s) on both sides of the change before the merge, so no header conflicts and no upstream header in the diff."
     fi
+    echo
+  fi
+  if [ "$REBRANDED" -gt 0 ]; then
+    echo "The docs keep the Choreo Identity and Access Manager name: \`scripts/rebrand.py\` renamed the product in $REBRANDED upstream docs file(s) on both sides of the change before the merge, so no name conflicts and no ThunderID name in the docs diff. Paths \`${RULES#./}\` lists are kept as they are on \`$TARGET_BRANCH\`."
+    echo
+  fi
+  if [ -n "$BRAND_LEFT" ]; then
+    echo "### 🏷️ Product name left in the docs"
+    echo
+    echo "These docs files still name ThunderID where \`scripts/rebrand.py\` would rename it. Run it on \`$SYNC_BRANCH\` and commit the result, or teach it the exception if the name is right as it is:"
+    echo
+    echo "$BRAND_LEFT" | sed 's/^/- `/; s/$/`/'
+    echo
+    echo '```bash'
+    echo "python3 scripts/rebrand.py $(echo "$BRAND_LEFT" | paste -sd' ' -)"
+    echo '```'
     echo
   fi
   if [ -n "$CONFLICTS" ]; then
@@ -834,7 +995,7 @@ pr_body() {
   if [ -n "$SKIPPED" ]; then
     echo "### Left out"
     echo
-    echo "The sync never writes under \`$KEEP_PATH/\`; what upstream changed there stays as it is on \`$TARGET_BRANCH\`.$($MERGE_HISTORY && echo " The upstream commits that changed them are in the history this pull request brings; only the files are kept.")"
+    echo "The sync never writes $KEPT_DESC; what upstream changed there stays as it is on \`$TARGET_BRANCH\`.$($MERGE_HISTORY && echo " The upstream commits that changed them are in the history this pull request brings; only the files are kept.")"
     echo
     if [ -n "$PORTABLE" ]; then
       echo "Kept as on \`$TARGET_BRANCH\`; port by hand what applies here:"
@@ -843,7 +1004,7 @@ pr_body() {
       echo
     fi
     if [ -n "$NOT_CARRIED" ]; then
-      echo "Changed upstream, but this repository does not carry them, so there is nothing to port:"
+      echo "Changed upstream, but this repository does not carry them, or does not take them from upstream (an \`ignore\` rule), so there is nothing to port:"
       echo
       printf '%s' "$NOT_CARRIED" | sed 's/^/- `/; s/$/`/'
       echo
