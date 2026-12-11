@@ -20,9 +20,9 @@ export function RedirectBasedDiagram() {
   // Actors: 0 = User, 1 = User Agent, 2 = Application, 3 = ThunderID
   return (
     <SequenceDiagram
-      actors={['User', 'User Agent', 'Application', 'ThunderID']}
+      actors={['User', 'User Agent', 'Application', 'Choreo Identity and Access Manager']}
       gaps={[145, 235, 245]}
-      ariaLabel="Redirect-based OAuth 2.1 flow: User initiates login, application redirects user agent to ThunderID for authentication, user submits credentials, ThunderID redirects back with an authorization code, and the application exchanges it for tokens."
+      ariaLabel="Redirect-based OAuth 2.1 flow: User initiates login, application redirects user agent to Choreo Identity and Access Manager for authentication, user submits credentials, Choreo Identity and Access Manager redirects back with an authorization code, and the application exchanges it for tokens."
       rows={[
         { from: 0, to: 2, label: 'Initiate login' },
         { from: 2, to: 1, label: ['Redirect to', '/oauth2/authorize'] },
@@ -43,7 +43,7 @@ export function AppNativeDiagram() {
   // Actors: 0 = User, 1 = Application, 2 = ThunderID
   return (
     <SequenceDiagram
-      actors={['User', 'Application', 'ThunderID']}
+      actors={['User', 'Application', 'Choreo Identity and Access Manager']}
       gaps={[380, 245]}
       ariaLabel="App-native flow: User interacts with the application, which calls the Flow Execution API to advance authentication steps, rendering each step locally."
       rows={[
@@ -67,9 +67,9 @@ export function DirectAPIDiagram() {
   // Actors: 0 = User, 1 = Application, 2 = ThunderID
   return (
     <SequenceDiagram
-      actors={['User', 'Application', 'ThunderID']}
+      actors={['User', 'Application', 'Choreo Identity and Access Manager']}
       gaps={[380, 245]}
-      ariaLabel="Direct API flow: User submits credentials to the application, which calls individual authentication endpoints on ThunderID, chaining assertion tokens for step-up authentication."
+      ariaLabel="Direct API flow: User submits credentials to the application, which calls individual authentication endpoints on Choreo Identity and Access Manager, chaining assertion tokens for step-up authentication."
       rows={[
         { from: 0, to: 1, label: 'Initiate login' },
         { from: 1, to: 0, label: 'Render credentials form' },

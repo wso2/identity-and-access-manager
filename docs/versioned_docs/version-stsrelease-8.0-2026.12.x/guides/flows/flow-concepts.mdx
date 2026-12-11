@@ -1,0 +1,216 @@
+---
+title: Flow Concepts
+docType: concept
+sidebar_position: 2
+persona: iam
+description: "Learn the building blocks of the Console Flow Builder: the canvas, node types, and the left panel sections."
+---
+
+import { FlowNodeTypesRoadmap, FlowBuildingBlocksRoadmap } from '@site/src/components/FlowConcepts';
+
+# Flow Concepts
+
+This page explains the core building blocks of the Flow Builder in the <ProductName /> Console. Understanding these concepts will help you design and configure flows confidently.
+
+## Node Types
+
+Every flow graph on the canvas contains five types of nodes.
+
+<FlowNodeTypesRoadmap />
+
+### START
+
+The **START** node marks the entry point of every flow. Each flow has exactly one START node. It appears automatically when you open a new flow and cannot be deleted.
+
+### PROMPT
+
+A **PROMPT** node renders a screen to the user. It presents form fields, buttons, and other UI elements defined by its prompts. The flow pauses at a PROMPT node until the user fills the required inputs and selects an action to advance.
+
+For advanced configuration options and detailed reference, see [Prompt Node](../advanced-configurations#prompt-node).
+
+### TASK EXECUTION
+
+A **TASK EXECUTION** node runs a backend executor without displaying any UI. Examples include verifying credentials, sending a one-time password (OTP), or provisioning a new user account.
+
+After a TASK EXECUTION node runs, it takes one of three paths:
+
+- The **success path** leads to the next node when the executor completes successfully.
+- The **failure path** forwards to a handler node, typically a PROMPT showing an error message, when the executor reports a failure.
+- The **incomplete path** forwards to a PROMPT node when the executor needs additional user input before it can complete. For example, if a user's profile is missing required attributes, the executor returns an incomplete status and the flow routes the user back to a prompt screen to collect the missing data.
+
+For advanced configuration options and detailed reference, see [Task Execution Node](../advanced-configurations#task-execution-node).
+
+### CALL
+
+A **CALL** node invokes another flow as a sub-flow, then resumes the current flow when the callee completes. Use it to compose flows, for example, offering a "Sign up" link from a sign-in screen that runs the registration flow inline and returns the caller once registration finishes.
+
+A CALL node takes one of two paths after the callee flow finishes:
+
+- The **success path** advances when the callee completes successfully (reaches an END node).
+- The **failure path** (optional) forwards to a handler node when the callee terminates with an error. If no failure path is wired, the caller flow terminates with the callee's error.
+
+Nested CALLs are supported up to a fixed depth. If the chain exceeds the limit, the flow terminates with a call-depth-exceeded error.
+
+For advanced configuration options and detailed reference, see [Call Node](../advanced-configurations#call-node).
+
+### END
+
+The **END** node marks a successful completion of the flow. When the flow reaches an END node, <ProductName /> issues an assertion confirming the user authenticated or registered successfully. A flow can have multiple END nodes if different paths each lead to a valid completion.
+
+## Building Blocks
+
+The following are the building blocks you can add to the canvas from the left panel to construct your flow.
+
+<FlowBuildingBlocksRoadmap />
+
+### Widgets
+
+Widgets are pre-built, reusable flow segments that combine a PROMPT node and one or more TASK EXECUTION nodes. Instead of adding and wiring individual nodes, you add a Widget and get a complete block that covers an entire authentication step.
+
+For the complete list of available widgets and their configuration, see [Widgets](../advanced-configurations#widgets).
+
+### Steps
+
+Steps are individual PROMPT nodes. Unlike Widgets, a Step provides only the UI screen. You wire it to TASK EXECUTION nodes yourself. Use Steps when you need a custom combination not covered by a Widget.
+
+For the complete list of available steps and their configuration, see [Steps](../advanced-configurations#steps).
+
+### Components
+
+Components are the individual UI elements inside a PROMPT node. Add them to a blank PROMPT to design a custom screen, or add them to an existing Step to extend it.
+
+For the complete list of available components and their configuration, see [Components](../advanced-configurations#components).
+
+### Executors
+
+Executors are the backend operations that power TASK EXECUTION nodes. Add a TASK EXECUTION node to the canvas and assign an Executor to it. Each Executor performs one specific operation.
+
+For the complete list of available executors and their configuration, see [Executors](../advanced-configurations#executors).
+
+## Flow Builder
+
+The Flow Builder is the visual tool for building flows in <ProductName />. It opens when you create or edit a flow and presents two areas: the **canvas** and the **left panel**.
+
+### Canvas
+
+The canvas is where you assemble the flow graph. Use the controls below to navigate and manage the layout:
+
+- **Zoom and pan**: scroll or pinch to zoom; drag to pan across large flows.
+- **Auto-layout**: rearranges all nodes for readability (flow settings menu).
+- **Fit view**: resize the flow to fit the view.
+- **Edge style change**: change the edge display style within the flow builder.
+
+### Left Panel
+
+The left panel gives you access to the building blocks described above: Widgets, Steps, Components, and Executors. Drag any item from the panel onto the canvas to add it to the flow.
+
+:::tip
+Click the <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{display:"inline",verticalAlign:"middle"}}><path d="M11 10.27 7 3.34"></path><path d="m11 13.73-4 6.93"></path><path d="M12 22v-2"></path><path d="M12 2v2"></path><path d="M14 12h8"></path><path d="m17 20.66-1-1.73"></path><path d="m17 3.34-1 1.73"></path><path d="M2 12h2"></path><path d="m20.66 17-1.73-1"></path><path d="m20.66 7-1.73 1"></path><path d="m3.34 17 1.73-1"></path><path d="m3.34 7 1.73 1"></path><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="12" r="8"></circle></svg> configure icon on an executor node to open and edit its properties.
+:::
+
+### Node Connections
+
+| Connection | Valid | Notes |
+|--------|-------|------|
+| PROMPT → TASK EXECUTION | Yes | Triggered when the user submits the form in the PROMPT node |
+| TASK EXECUTION (success) → PROMPT or TASK EXECUTION | Yes | Continues the flow on success |
+| TASK EXECUTION (failure) → PROMPT | Yes | Routes to an error screen or retry step |
+| TASK EXECUTION (incomplete) → PROMPT | Yes | Routes back to collect more input; target must be a PROMPT node. Only executors that can request additional input expose this path (e.g. Attribute Collector, Provisioning, OU Creation) |
+| TASK EXECUTION (success) → END | Yes | Completes the flow |
+| START → TASK EXECUTION | Yes | For background executors that require no initial user input |
+| CALL (success) → any node | Yes | Continues the caller flow after the referenced flow completes successfully |
+| CALL (failure) → any node | Yes | Handles a callee failure; optional. When unwired, a callee failure terminates the caller |
+| END → anything | No | END has no outputs |
+
+:::note
+Always connect both the success and failure ports on every TASK EXECUTION node. An unconnected failure port causes the flow to end with an error and no feedback to the user.
+:::
+
+See [View and Executor Pairings](../advanced-configurations#view-and-executor-pairings) for guidance on pairing PROMPT nodes with the correct executors.
+
+## Flow Execution
+
+At runtime, a flow only moves forward, never backward. When a user submits a PROMPT screen, <ProductName /> validates the input and executes the connected path. The response is the next step in the flow: another PROMPT screen, the same screen re-displayed with an error when the input is rejected, or a terminal result that completes the flow. The engine keeps flow state on the server and does not expose a way to return to a step the user has already passed.
+
+:::warning
+Flow execution does not support going back to a previous step, either through a dedicated back control or the browser's back button.
+:::
+
+A flow execution expires a set time after it starts, whatever step it is on. The time is set per flow type, as `<type>.expirySeconds` in [Flow Defaults](../../../deployment/configuration#flow-defaults). A sign-in started by a CIBA request expires with that request instead, after the `expires_in` its response returns. A response that waits for the user (`flowStatus: INCOMPLETE`) returns the seconds left as `expiresIn`. A request for an expired execution is refused with `FES-1004`, and the user has to start again from the application.
+
+## Interceptors
+
+A flow definition can declare an optional `interceptors` array to attach cross-cutting operations that run at defined lifecycle points (before or after a request, or around individual nodes). Interceptors are declared at the flow level and apply across nodes based on their mode and scope.
+
+For the full field reference and lifecycle details, see [Interceptors](../advanced-configurations#interceptors).
+
+## Flow Versioning
+
+Every time you save a flow, <ProductName /> creates a new version. The version number appears in the **Version** column on the Flows list page. You can view version history and restore any earlier version via API. See [Flow Versioning API Reference](../../../apis#tag/flow-versioning).
+
+## Organization Unit Ownership
+
+Every flow belongs to exactly one organization unit (OU).
+
+- **Required on create.** The request has to name the organization unit, or a project, which places the flow in the system organization unit. See [Scope a Flow to a Project](#scope-a-flow-to-a-project). In the Console, creating a flow asks which organization unit it belongs to when your deployment has more than one. When there is exactly one, the Console uses it without asking.
+- **Cannot change.** To keep the owner on update, leave `ouId` out or send the current one. The Console sends the current one on every update.
+- **Blocks deleting the organization unit.** An organization unit that still owns a flow cannot be deleted. Delete the flow first. See [Delete an Organization Unit](../../organization-units/manage-organization-units#delete-an-organization-unit).
+
+Every flow response, and every entry of the `GET /flows` list, carries `ouId`.
+
+### Create a Flow Through the API
+
+Send `ouId` in the body of `POST /flows`, next to the other flow fields. Get the organization unit's `id` from `GET /organization-units`. On the control plane, also set `projectId` to the project the flow belongs to. Get the project's `id` from `GET /projects`.
+
+```json
+{
+  "handle": "my-sign-in-flow",
+  "name": "My Sign-In Flow",
+  "flowType": "AUTHENTICATION",
+  "ouId": "<organization-unit-id>",
+  "projectId": "<project-id>",
+  "nodes": [ ... ]
+}
+```
+
+On a data plane, a create request with neither `ouId` nor `projectId` fails with `FLM-1029`. A create request that names an organization unit that does not exist fails with `FLM-1027`, and a `PUT` that names a different organization unit than the current owner fails with `FLM-1028`. All three return `400`.
+
+### Scope a Flow to a Project
+
+Every project on the control plane includes the system organization unit, and a flow in a project is placed there or in one of the project's own organization units. When you manage flows through the REST API or the MCP server on the control plane, pass a project ID to work within a project. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
+
+- **Create**: set `projectId` in the body of `POST /flows`. The control plane requires it, so a request without `projectId` fails with `FLM-1047`, even when it names an organization unit. Without `ouId`, the flow belongs to the system organization unit. With `ouId`, that organization unit must be the system organization unit or an organization unit of the project.
+- **Update**: a `PUT /flows/{flowId}` without `projectId`, or with the current one, keeps the flow in its project without checking the project again. A different `projectId` moves the flow to that project, after the same organization unit check.
+- **List**: `GET /flows?projectId=<project-id>` returns the flows in the project. To narrow the list, add `flowType`. A project that does not exist returns an empty list.
+- **MCP tools**: `list_flows` takes `project_id` and lists the flows in that project. `create_flow` takes `projectId` and then does not need `ouId`. `update_flow` keeps the flow in its project.
+- **Delete the project**: a project that still has a flow cannot be deleted. `DELETE /projects/{projectId}` fails with `PRJ-1013` and `409` until you delete the project's flows or move them to another project.
+- **Console**: on the control plane, flows belong to projects. Select a project to see its flows under **Build**. A flow you create there belongs to the project. When the project has organization units, the Console asks which one the flow belongs to, with the system organization unit as the default. The default flows that <ProductName /> creates at startup belong to the default project.
+
+A project that does not exist fails a create, or an update that moves the flow to it, with `FLM-1045`. An organization unit outside that project fails the same requests with `FLM-1046`. Both return `400`. A flow response for the organization unit that owns the flow, and every entry of the `GET /flows` list, carries `projectId` when the flow belongs to a project. The response an organization unit gets for a flow shared with it does not.
+
+A data plane has no projects. It keeps a `projectId` it receives without checking it, and a flow created with only `projectId` belongs to the system organization unit.
+
+### Declare a Flow in a Resource File
+
+A `flow` document in an import, a declarative resource file, or a bootstrap file names its organization unit with `ouId` or `ouHandle`. A document with neither fails to load, and a dry run reports the same failure, unless it gives `projectId`, which places the flow in the system organization unit. When both `ouId` and `ouHandle` are present, `ouId` wins and <ProductName /> logs a warning. Exports always write `ouId`, and write `projectId` when the flow has one.
+
+```yaml
+resource_type: flow
+id: 0193b0a1-1001-7000-8000-000000000001
+handle: my-sign-in-flow
+name: My Sign-In Flow
+flowType: AUTHENTICATION
+ouHandle: default
+nodes:
+  # ...
+```
+
+For the full list of handle fields, see [Cross-Resource References by Handle](../../declarative-configurations/import-resources#cross-resource-references-by-handle).
+
+## What's Next
+
+- Start building: Follow a step-by-step walkthrough in [Build a Flow](../build-a-flow).
+
+## Related Guides
+
+- [Advanced Configurations](../advanced-configurations) - Complete list of all Widgets, Steps, Components, and Executors.

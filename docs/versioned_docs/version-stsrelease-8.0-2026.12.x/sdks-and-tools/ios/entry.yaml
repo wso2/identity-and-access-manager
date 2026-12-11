@@ -1,0 +1,953 @@
+# SDKs & tools registry entry. Schema: docs/src/types/ecosystem.ts
+# Metadata for one entry. Its pages, when it has any, sit beside this file or
+# under another content tree; `docs:` below says where.
+id: ios
+name: iOS
+icon: IOSLogo
+category: mobile
+type: sdk
+origin: official
+status: ga
+package:
+  name: ThunderID
+  manager: pod
+description: Native Swift SDK with hosted login and secure token storage.
+docs:
+  overview: /docs/next/sdks-and-tools/ios/overview
+  quickstart: /docs/next/getting-started/connect-your-application/ios
+links:
+  github: https://github.com/thunder-id/ios-sdks
+  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-ios
+# Offers the quickstart's released zip at the top of the page, from the samples repo releases.
+sample: quickstarts/quickstart-ios
+apiReference:
+  source: manual
+
+sections:
+  - type: api
+    id: api
+    title: API reference
+    intro: Every export is fully typed. The signatures and props below come from the package's own reference documentation,
+      so what is listed here is what the installed version ships.
+    kindTones:
+      component: primary
+      function: accent
+    exports:
+    - group: Components
+      kind: component
+      name: SignIn
+      description: 'The `SignIn` component renders a full app-native sign-in form. It drives the Flow Execution API
+        loop automatically: initiating the flow, presenting the server-defined inputs and actions on each step, and
+        completing when the user is authenticated. `SignIn` requires `.thunderIDProvider(config:)` in its ancestor view
+        hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: applicationId
+        type: String
+        tag: required
+        description: The Application ID from your {{ProductName}} application settings. Identifies which sign-in flow
+          to execute.
+      - name: organizationUnitId
+        type: String?
+        tag: optional
+        description: Bounds the sign-in to this organization unit. The SDK sends it as `ouId` on the request that starts
+          the flow.
+      - name: onComplete
+        type: (() -> Void)?
+        tag: optional
+        description: Called when authentication completes successfully.
+      - name: onError
+        type: ((String) -> Void)?
+        tag: optional
+        description: Called with an error message when a flow step fails.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct AuthView: View {
+            var body: some View {
+                SignIn(applicationId: "<your-application-id>")
+                    .padding()
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignInButton
+      description: The `SignInButton` component renders a pre-styled button that you can use to trigger your sign-in
+        flow. It reads loading state from `ThunderIDState` and disables itself automatically while an operation is in
+        progress. `SignInButton` requires `.thunderIDProvider(config:)` in its ancestor view hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: onTap
+        type: (() -> Void)?
+        tag: optional
+        description: Called when the button is tapped. Use this to present a sign-in sheet or navigate to an auth view.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct LandingView: View {
+            var body: some View {
+                SignInButton()
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignOutButton
+      description: The `SignOutButton` component renders a pre-styled button that calls `ThunderIDClient.signOut()`,
+        then calls `ThunderIDState.refresh()` to update the reactive auth state. It disables itself automatically while
+        the sign-out operation is in progress. `SignOutButton` requires `.thunderIDProvider(config:)` in its ancestor
+        view hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: onSignOutComplete
+        type: (() -> Void)?
+        tag: optional
+        description: Called after sign-out completes and `ThunderIDState` has been refreshed.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct HomeView: View {
+            var body: some View {
+                VStack {
+                    Text("You are signed in.")
+                    SignOutButton()
+                }
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignUp
+      description: 'The `SignUp` component renders a full app-native registration form. It drives the Flow Execution
+        API registration loop automatically: initiating the flow, presenting the server-defined inputs and actions on
+        each step, and completing when the user is registered and authenticated. `SignUp` requires `.thunderIDProvider(config:)`
+        in its ancestor view hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: applicationId
+        type: String
+        tag: required
+        description: The Application ID from your {{ProductName}} application settings. Identifies which registration
+          flow to execute.
+      - name: onComplete
+        type: (() -> Void)?
+        tag: optional
+        description: Called when registration completes successfully.
+      - name: onError
+        type: ((String) -> Void)?
+        tag: optional
+        description: Called with an error message when a flow step fails.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct AuthView: View {
+            @State private var showSignUp = false
+
+            var body: some View {
+                if showSignUp {
+                    SignUp(applicationId: "<your-application-id>")
+                        .padding()
+                } else {
+                    SignIn(applicationId: "<your-application-id>")
+                        .padding()
+                }
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignedIn
+      description: The `SignedIn` component conditionally renders its content only when the user is authenticated. It
+        reads the current sign-in state from `ThunderIDState` and displays protected UI for signed-in users, while rendering
+        optional fallback content (or nothing) when the user is not authenticated. `SignedIn` requires `.thunderIDProvider(config:)`
+        in its ancestor view hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: content
+        type: '@ViewBuilder () -> Content'
+        tag: required
+        description: The view to render when the user is authenticated.
+      - name: fallback
+        type: '@ViewBuilder () -> Fallback'
+        tag: optional
+        description: The view to render when the user is not authenticated. Defaults to `EmptyView`.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct ContentView: View {
+            var body: some View {
+                SignedIn {
+                    Text("You are signed in.")
+                }
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignedOut
+      description: The `SignedOut` component conditionally renders its content only when the user is **not** authenticated.
+        It reads the current sign-in state from `ThunderIDState` and displays content for unauthenticated users, while
+        rendering optional fallback content (or nothing) when the user is signed in. `SignedOut` requires `.thunderIDProvider(config:)`
+        in its ancestor view hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: content
+        type: '@ViewBuilder () -> Content'
+        tag: required
+        description: The view to render when the user is not authenticated.
+      - name: fallback
+        type: '@ViewBuilder () -> Fallback'
+        tag: optional
+        description: The view to render when the user is authenticated. Defaults to `EmptyView`.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct ContentView: View {
+            var body: some View {
+                SignedOut {
+                    Text("Please sign in to continue.")
+                }
+            }
+        }
+    - group: Components
+      kind: component
+      name: UserProfile
+      description: The `UserProfile` component renders an editable profile form. It loads the user's current profile
+        from `/scim2/Me` when it appears, presents editable fields for `displayName` and `phoneNumbers`, and saves changes
+        via `ThunderIDClient.updateUserProfile`. `UserProfile` requires `.thunderIDProvider(config:)` in its ancestor
+        view hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: onSaved
+        type: (() -> Void)?
+        tag: optional
+        description: Called after a successful profile save.
+      - name: onError
+        type: (() -> Void)?
+        tag: optional
+        description: Called when a load or save operation fails.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct ProfileSheet: View {
+            @Environment(\.dismiss) var dismiss
+
+            var body: some View {
+                UserProfile {
+                    dismiss()
+                }
+                .padding()
+            }
+        }
+    - group: Components
+      kind: component
+      name: ChangeCredential
+      description: 'The `ChangeCredential` view lets a signed-in user set a new value for one of their own credentials.
+        It validates against the user type schema (`GET /users/me/meta`) and posts the change via `ThunderIDClient.updateUserCredentials`.
+        Defaults to `password`; set `attribute` for another credential, such as a PIN. Requires `.thunderIDProvider(config:)`
+        in the view hierarchy. Collects only a new value and its confirmation, not the current one, since the
+        write path doesn''t verify it today.'
+      rowsLabel: Parameters
+      rows:
+      - name: attribute
+        type: String
+        tag: optional
+        description: 'The credential attribute this instance manages, any attribute the user type schema declares `credential:
+          true` for. Defaults to `"password"`.'
+      - name: onSuccess
+        type: (() -> Void)?
+        tag: optional
+        description: Called after the credential has been changed successfully.
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct SecuritySection: View {
+            var body: some View {
+                VStack(alignment: .leading) {
+                    Text("Security")
+                    ChangeCredential()
+                }
+            }
+        }
+    - group: Components
+      kind: component
+      name: OrganizationUnitSwitcher
+      description: The `OrganizationUnitSwitcher` component shows the current organization unit in a field that opens
+        a menu of the units the signed-in user can access (`GET /users/me/ous`). Picking another unit switches the session
+        to it with `ThunderIDClient.switchOrganizationUnit(_:options:)` and refreshes the signed-in user. If the switch
+        fails, the session stays as it was, unless a backend reports that its session has ended, and the component shows a translated message. `BaseOrganizationUnitSwitcher`
+        renders the same field and menu from units and callbacks you pass in. `OrganizationUnitSwitcher` requires
+        `.thunderIDProvider(config:)` in its ancestor view hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: scope
+        type: AccessibleOrganizationUnitScope?
+        tag: optional
+        description: Narrows the list relative to the current unit. `.siblings` lists the accessible units that share the parent of the current unit. Omit it to list every unit the user can access.
+      - name: limit
+        type: Int
+        tag: optional
+        description: The page size. Defaults to `20`.
+      - name: switchOptions
+        type: SwitchOrganizationUnitOptions
+        tag: optional
+        description: Passed to `switchOrganizationUnit(_:options:)`. Its `authorize` handler is how redirect mode switches,
+          and what a backend switch falls back to when the backend needs the user. Defaults to `.init()`, which has no
+          handler.
+      - name: onSelect
+        type: ((AccessibleOrganizationUnit) -> Void)?
+        tag: optional
+        description: Takes over the choice. The component calls it with the picked unit and does not switch itself.
+      - name: onSwitched
+        type: ((User) -> Void)?
+        tag: optional
+        description: Called with the user once the session belongs to the picked unit.
+      - name: onSignInRequired
+        type: ((AccessibleOrganizationUnit, EmbeddedFlowResponse) -> Void)?
+        tag: optional
+        description: 'App-native mode: called with the picked unit and the flow step when the sign-in bounded to that unit
+          needs the user. Continue the step with `ThunderIDClient.signIn(payload:request:sessionId:)`, or show `SignIn`
+          with the unit''s ID as `organizationUnitId`, which starts that sign-in again.'
+      - name: content
+        type: (OrganizationUnitSwitcherState) -> Content
+        tag: optional
+        description: Renders custom UI in place of the default field and menu, from the units, the current unit, the
+          loading, switching, and error state, the paging, and `onSwitch`.
+      example: |-
+        import SwiftUI
+        import ThunderID
+        import ThunderIDSwiftUI
+
+        struct Header: View {
+            @State private var signInUnit: AccessibleOrganizationUnit?
+
+            var body: some View {
+                SignedIn {
+                    OrganizationUnitSwitcher(
+                        scope: .siblings,
+                        switchOptions: SwitchOrganizationUnitOptions(authorize: { url in
+                            try await FederatedAuthSession().authenticate(url: url, callbackURLScheme: "myapp")
+                        }),
+                        onSignInRequired: { unit, _ in signInUnit = unit }
+                    )
+                }
+                .sheet(item: $signInUnit) { unit in
+                    SignIn(applicationId: "<application-id>", organizationUnitId: unit.id)
+                }
+            }
+        }
+    - group: Components
+      kind: component
+      name: FlowVariablesForm
+      description: 'The `FlowVariablesForm` view lets a delegated admin override the variables a flow declares for their organization unit. It loads the variables the flow shares with the unit, the values the unit has set, and what the unit may change, shows them as a form, and saves the values that differ from their defaults. `FlowVariablesForm` requires `.thunderIDProvider(config:)` in its ancestor view hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: flowId
+        type: 'String'
+        tag: required
+        description: 'Identifier of the flow whose variables are configured.'
+      - name: ouId
+        type: 'String'
+        tag: required
+        description: 'The organization unit the overrides belong to.'
+      - name: title
+        type: 'String?'
+        tag: optional
+        description: 'Heading of the form.'
+      - name: ouName
+        type: 'String?'
+        tag: optional
+        description: 'The name of the organization unit, used in the notice and the connection hint.'
+      - name: ownerName
+        type: 'String?'
+        tag: optional
+        description: 'The name of whoever owns the flow, shown on a variable the unit may not set.'
+      - name: showScopeNotice
+        type: 'Bool'
+        tag: optional
+        description: 'Shows a notice that the settings apply to the organization unit only. Defaults to `false`.'
+      - name: readOnly
+        type: 'Bool'
+        tag: optional
+        description: 'Shows the variables without letting them be changed. Defaults to `false`.'
+      - name: onSaved
+        type: '((FlowVariableValues) -> Void)?'
+        tag: optional
+        description: 'Called with the saved overrides.'
+      - name: onCancel
+        type: '(() -> Void)?'
+        tag: optional
+        description: 'Called when the admin taps Cancel.'
+      - name: content
+        type: '(FlowVariablesFormState) -> Content'
+        tag: optional
+        description: 'Renders custom UI in place of the default form.'
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct FlowSettings: View {
+            let flowId: String
+            let ouId: String
+
+            var body: some View {
+                FlowVariablesForm(flowId: flowId, ouId: ouId, onSaved: { _ in
+                    print("Saved")
+                })
+            }
+        }
+    - group: Components
+      kind: component
+      name: SharedFlowList
+      description: 'The `SharedFlowList` view lists the flows shared with an organization unit, the flows it owns, or both. Choosing a flow calls `onSelect`, so your app decides what to open, for example `FlowVariablesForm`. `SharedFlowList` requires `.thunderIDProvider(config:)` in its ancestor view hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: ouId
+        type: 'String'
+        tag: required
+        description: 'The organization unit to list the flows of.'
+      - name: ownership
+        type: 'SharedFlowOwnership'
+        tag: optional
+        description: 'Which flows to list: `.shared`, `.owned`, or `.all`. Defaults to `.shared`.'
+      - name: flowType
+        type: 'String?'
+        tag: optional
+        description: 'Restricts the list to one flow type, for example `AUTHENTICATION`.'
+      - name: limit
+        type: 'Int'
+        tag: optional
+        description: 'Page size. Defaults to `20`.'
+      - name: selectedFlowId
+        type: 'String?'
+        tag: optional
+        description: 'Identifier of the flow to highlight.'
+      - name: onSelect
+        type: '((ManagedFlow) -> Void)?'
+        tag: optional
+        description: 'Called when a flow is chosen. Rows are selectable only when set.'
+      - name: content
+        type: '(AdminListState<ManagedFlow>) -> Content'
+        tag: optional
+        description: 'Renders custom UI in place of the default list.'
+      example: |-
+        import SwiftUI
+        import ThunderID
+        import ThunderIDSwiftUI
+
+        struct FlowPicker: View {
+            let ouId: String
+            @State private var selected: ManagedFlow?
+
+            var body: some View {
+                SharedFlowList(ouId: ouId, selectedFlowId: selected?.id, onSelect: { selected = $0 })
+            }
+        }
+    - group: Functions
+      kind: function
+      name: Configuration
+      description: '`ThunderIDConfig` is the configuration struct passed to `ThunderIDClient.initialize(config:storage:)`
+        and to the `.thunderIDProvider(config:)` view modifier.'
+      rowsLabel: Parameters
+      rows:
+      - name: baseUrl
+        type: String
+        description: '**Required.** Your {{ProductName}} instance URL. Must use HTTPS (e.g., `https://localhost:8090`).'
+      - name: clientId
+        type: String?
+        description: The Client ID from your {{ProductName}} application. Required for redirect-based authentication
+          and token operations.
+      - name: scopes
+        type: '[String]'
+        description: OAuth 2.0 scopes to request. Include `"profile"` and `"email"` to receive user identity claims.
+      - name: afterSignInUrl
+        type: String?
+        description: The redirect URI to return to after sign-in. Must match an **Allowed Redirect URI** registered
+          in the console.
+      - name: afterSignOutUrl
+        type: String?
+        description: The redirect URI to return to after sign-out. Must match an **Allowed Post-Logout Redirect URI**
+          in the console.
+      - name: signInUrl
+        type: String?
+        description: Override the sign-in URL. Defaults to the {{ProductName}} hosted sign-in page.
+      - name: signUpUrl
+        type: String?
+        description: Override the sign-up URL.
+      - name: clientSecret
+        type: String?
+        description: Client secret for confidential clients. Do not include this in a shipped iOS app.
+      - name: signInOptions
+        type: '[String: Any]'
+        description: Additional query parameters appended to the authorization URL on sign-in.
+      - name: signOutOptions
+        type: '[String: Any]'
+        description: Additional parameters sent with the sign-out request.
+      - name: signUpOptions
+        type: '[String: Any]'
+        description: Additional parameters sent with the sign-up request.
+      - name: applicationId
+        type: String?
+        description: The Application ID used for app-native (embedded) sign-in flows via the Flow Execution API.
+      - name: organizationHandle
+        type: String?
+        description: The organization handle for multi-tenant deployments.
+      - name: tokenValidation
+        type: TokenValidationConfig
+        description: Controls ID token validation behavior.
+      - name: storage
+        type: StorageAdapter?
+        description: Custom token storage backend. Defaults to `KeychainStorageAdapter`.
+      - name: instanceId
+        type: Int?
+        description: Identifies the SDK instance when running multiple instances in one process.
+      example: |-
+        import ThunderID
+
+        let config = ThunderIDConfig(
+            baseUrl: "https://localhost:8090",
+            clientId: "<your-client-id>",
+            scopes: ["openid", "profile", "email"],
+            afterSignInUrl: "io.thunderid.b2c://callback",
+            afterSignOutUrl: "io.thunderid.b2c://logout",
+            applicationId: "<your-application-id>"
+        )
+    - group: Functions
+      kind: function
+      name: ThunderIDClient
+      description: '`ThunderIDClient` is the core authentication client in the `ThunderID` package. It manages the full
+        authentication lifecycle: initialization, sign-in (both app-native and redirect-based), session, token management,
+        and user profile operations. When you use the `ThunderIDSwiftUI` package, a `ThunderIDClient` instance is created
+        and managed automatically. You can access it via `ThunderIDState.client` from any view.'
+      rowsLabel: Organization Unit Methods
+      rows:
+      - name: 'getAccessibleOrganizationUnits(scope:limit:offset:)'
+        type: AccessibleOrganizationUnitList
+        description: Lists the organization units the signed-in user can access, from `GET /users/me/ous`. `.siblings`
+          narrows the list to the accessible units that share the parent of the current unit; `limit` and `offset` page it.
+      - name: 'getCurrentOrganizationUnit()'
+        type: CurrentOrganizationUnit?
+        description: The organization unit the session was issued for, from its `ouId`, `ouHandle`, and `ouName` claims,
+          or `nil` when it names none. The SDK reads the claims without verifying a signature, so use the result for
+          display only.
+      - name: 'switchOrganizationUnit(_:options:)'
+        type: OrganizationUnitSwitchResult
+        description: 'Signs in again, bounded to another organization unit, reusing the SSO session where it can. On a
+          backend, it calls the backend''s `ouSwitch` endpoint (`POST {ouSwitch}?ouId=<id>`, `/api/auth/switch` by default)
+          and opens the unit-bounded sign-in through `options.authorize` only when the backend needs the user. Otherwise
+          it exchanges a device secret from a `device_sso` sign-in at `{baseUrl}/ou/{ouId}/oauth2/token`, with no browser.
+          When there is none, or the exchange fails, it opens the unit''s authorization URL through `options.authorize`,
+          or starts the app-native `AUTHENTICATION` flow with `ouId`, which returns `.signInRequired` when it needs the
+          user. A failed switch keeps the session, unless a backend answers `login_required` or `401` because it no longer
+          holds one. An unknown unit and a unit the application cannot be used from both fail with `.organizationUnitUnavailable`.'
+      example: |-
+        import ThunderID
+
+        let client = ThunderIDClient()
+
+        try await client.initialize(config: ThunderIDConfig(
+            baseUrl: "https://localhost:8090",
+            clientId: "<your-client-id>",
+            scopes: ["openid", "profile", "email"],
+            afterSignInUrl: "io.thunderid.b2c://callback",
+            afterSignOutUrl: "io.thunderid.b2c://logout"
+        ))
+    - group: Functions
+      kind: function
+      name: ThunderIDState
+      description: '`ThunderIDState` is the reactive authentication state object provided by the `ThunderIDSwiftUI`
+        package. It is an `ObservableObject` that holds the current user, loading state, and initialization status,
+        and exposes the underlying `ThunderIDClient` for direct API calls. `ThunderIDState` is injected into the SwiftUI
+        environment by the `.thunderIDProvider(config:)` modifier. Any view in the hierarchy can read it using `@EnvironmentObject`.'
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        @main
+        struct MyApp: App {
+            var body: some Scene {
+                WindowGroup {
+                    ContentView()
+                        .thunderIDProvider(config: ThunderIDConfig(
+                            baseUrl: "https://localhost:8090",
+                            clientId: "<your-client-id>",
+                            afterSignInUrl: "io.thunderid.b2c://callback",
+                            afterSignOutUrl: "io.thunderid.b2c://logout"
+                        ))
+                }
+            }
+        }
+
+  - type: quickstart
+    id: quickstart
+    title: Get started
+    intro: Provider, session, and a protected route, start to finish.
+    label: Connect your application
+    path: Getting started / Connect your application / iOS
+    outro: The quickstart is maintained alongside the rest of the getting-started guides so it stays in step with the
+      platform. This page covers the package itself.
+  - type: guides
+    id: guides
+    title: Guides
+    intro: Task-focused walkthroughs maintained alongside the SDK.
+
+guides:
+  - id: accessing-protected-apis
+    title: Accessing Protected APIs
+    icon: key
+    description: Make authenticated API requests from an iOS application using bearer tokens from the Choreo Identity and Access Manager SDK.
+    intro: When your app needs to call a backend API that requires authentication, use `ThunderIDClient.getAccessToken()`
+      to retrieve a valid access token and attach it as a Bearer token to your requests. The SDK automatically refreshes
+      the token if it has expired.
+    sections:
+    - type: steps
+      id: steps
+      title: Accessing Protected APIs
+      steps:
+      - title: Using URLSession
+        description: 'The following example calls a protected API endpoint using the standard `URLSession`:'
+        code:
+          file: APIClient.swift
+          lang: swift
+          content: |2-
+
+            func fetchProtectedResource(state: ThunderIDState) async throws -> Data {
+                let token = try await state.client.getAccessToken()
+
+                var request = URLRequest(url: URL(string: "https://localhost:8090/api/resource")!)
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+                let (data, response) = try await URLSession.shared.data(for: request)
+
+                guard let httpResponse = response as? HTTPURLResponse,
+                      (200..<300).contains(httpResponse.statusCode) else {
+                    throw URLError(.badServerResponse)
+                }
+
+                return data
+            }
+      - title: Token Refresh
+        description: '`getAccessToken()` refreshes the access token automatically when it is expired, as long as a valid
+          refresh token is available. You do not need to handle refresh manually. If the refresh token is also expired,
+          `getAccessToken()` throws `IAMError` with code `.sessionExpired`. Handle this by signing the user out:'
+        code:
+          lang: swift
+          content: |-
+            do {
+                let token = try await state.client.getAccessToken()
+                // use token
+            } catch let error as IAMError where error.code == .sessionExpired {
+                _ = try? await state.client.signOut()
+                await state.refresh()
+            } catch {
+                print("Unexpected error: \(error)")
+            }
+      - title: Using Alamofire
+        description: 'If your project uses [Alamofire](https://github.com/Alamofire/Alamofire), create a request interceptor
+          that injects the access token:'
+        code:
+          file: ThunderIDRequestInterceptor.swift
+          lang: swift
+          content: |2-
+
+            final class ThunderIDRequestInterceptor: RequestInterceptor {
+                let state: ThunderIDState
+
+                init(state: ThunderIDState) {
+                    self.state = state
+                }
+
+                func adapt(
+                    _ urlRequest: URLRequest,
+                    for session: Session,
+                    completion: @escaping (Result<URLRequest, Error>) -> Void
+                ) {
+                    Task {
+                        do {
+                            let token = try await state.client.getAccessToken()
+                            var request = urlRequest
+                            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                            completion(.success(request))
+                        } catch {
+                            completion(.failure(error))
+                        }
+                    }
+                }
+            }
+  - id: try-the-sample-app
+    title: Try the iOS Sample App
+    icon: terminal
+    description: Run the {{ProductName}} iOS sample app to see the full authentication lifecycle end to end.
+    intro: 'The [samples repository](https://github.com/thunder-id/samples) ships a sample app in [`quickstarts/quickstart-ios`](https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-ios)
+      that exercises the full authentication lifecycle end to end: sign-in, sign-up, and sign-out via the SDK''s app-native
+      Flow Execution. } />'
+    sections:
+    - type: steps
+      id: steps
+      title: Try the iOS Sample App
+      steps:
+      - title: Prerequisites
+        description: '- Xcode 15+ - A running {{ProductName}} instance'
+      - title: Prepare the iOS Sample
+        code:
+          lang: bash
+          content: |-
+            git clone https://github.com/thunder-id/samples.git
+            cd samples/quickstarts/quickstart-ios
+            cp Sources/Config.plist.example Sources/Config.plist
+            # Edit Sources/Config.plist with your {{ProductName}} base URL and application ID
+      - title: Attestation via Apple App Attest (optional)
+        description: 'If the application enforces platform attestation, set `THUNDERID_ATTESTATION_ENABLED` to `true`
+          in `Sources/Config.plist`, then rebuild. When enabled, the sample mints a token via `AppAttestTokenProvider`
+          (Apple App Attest) and sends it with every native flow-initiate request. Testing this end-to-end requires:
+          - A **physical device**, App Attest is unavailable in the simulator. - A signing team and the **App Attest
+          capability** enabled on the target, so Xcode adds the `com.apple.developer.devicecheck.appattest-environment`
+          entitlement. - The **Team ID** and **Bundle ID** registered on the {{ProductName}} application''s attestation
+          settings to match the ones the app is signed with. {{ProductName}} derives the expected App ID from `.` and
+          rejects a token whose attested App ID differs. The `Attestation-Token` header carries the base64-encoded App
+          Attest attestation object exactly as `DCAppAttestService.attestKey` returns it, do not wrap it in a JSON envelope.
+          The challenge should come from the server in production; this sample generates it locally to exercise the
+          SDK hook.'
+      - title: Passkeys (WebAuthn)
+        description: 'Passkey registration/authentication via `ASAuthorizationPlatformPublicKeyCredentialProvider` requires
+          the app''s relying party ID to be backed by a real **Associated Domain**, not `localhost`. Without this, `ASAuthorizationController`
+          fails immediately with `Error Domain=com.apple.AuthenticationServices.AuthorizationError Code=1004`. This
+          sample ships `Sources/Quickstart.entitlements` with a placeholder `webcredentials:your-thunderid-domain.example`
+          entry. To exercise passkeys end-to-end: 1. Replace the placeholder domain in `Sources/Quickstart.entitlements`
+          with the domain your {{ProductName}} server is actually reachable at (it must serve valid HTTPS, self-signed
+          certs and `localhost` will not work). 2. Host an `apple-app-site-association` file at `https:///.well-known/apple-app-site-association`
+          declaring this app''s Team ID and `PRODUCT_BUNDLE_IDENTIFIER` (`dev.thunderid.Quickstart`) under `webcredentials.apps`.
+          3. Make sure the server''s passkey `rp.id` matches that same domain, the SDK (`PasskeyAuthSession`) passes
+          whatever `rp.id` the server returns straight through to `ASAuthorizationPlatformPublicKeyCredentialProvider`.
+          4. Set a `DEVELOPMENT_TEAM` and enable the **Associated Domains** capability for the target in Xcode (Signing
+          & Capabilities) so the entitlement is actually applied to the build. Exposing a local {{ProductName}} instance
+          under a real, HTTPS-reachable domain (e.g. via a tunnel) is left to you, this sample only wires up the entitlement/documentation,
+          not the tunnel itself.'
+      - title: Run
+        description: Open in Xcode via `Package.swift` and run on an iOS 16+ simulator or device.
+      - title: Next Steps
+        description: '- [Accessing Protected APIs](../accessing-protected-apis): Make authenticated API requests from
+          an iOS application using bearer tokens from the {{ProductName}} SDK'
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to an iOS application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the iOS SDK is the standard OpenID Connect authorization code flow with PKCE, so it
+      works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Read from the access token when it is a JWT with a sub claim, otherwise from the provider's userinfo endpoint.
+          The ID token's claims are not used, so a claim such as email is present only when the access token or the userinfo
+          response carries it.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Revokes the refresh token at the provider's revocation endpoint and clears the stored tokens. The SDK does not
+          call the provider's end-session endpoint.
+      - cells:
+        - App-native SignIn and SignUp components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document over HTTPS. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The ID token's iss must equal the URL the discovery document was read from, without the well-known suffix. A trailing
+          slash is ignored.
+      - cells:
+        - ID token signature
+        - RS256 only. Tokens signed with any other algorithm, including RS384 and ES256, fail validation.
+      - cells:
+        - Public client
+        - The SDK sends no client secret. Register the application as a public client with PKCE.
+      - cells:
+        - state and nonce
+        - The SDK sends neither on the authorization request. A provider that requires state rejects the request.
+      - cells:
+        - HTTPS
+        - endpoints.wellKnown must be an HTTPS URL, and so must baseUrl when you set it.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select iOS.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add com.example.myapp://callback.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: Replace com.example.myapp with a URL scheme your application owns.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Add the package
+        description: Add the Swift package, and link the `ThunderID` and `ThunderIDSwiftUI` products to your target.
+        code:
+          file: Package.swift
+          lang: swift
+          content: '.package(url: "https://github.com/thunder-id/ios-sdks", branch: "main")'
+      - title: Configure the SDK
+        description: 'Give the SDK the provider''s discovery URL in `endpoints.wellKnown`. From version 1.19.0 of the SDK, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. `fetchUserProfile: false` stops the SwiftUI state from calling the {{ProductName}}
+          user profile endpoint after sign-in.'
+        code:
+          file: MyApp.swift
+          lang: swift
+          content: |-
+            import SwiftUI
+            import ThunderID
+            import ThunderIDSwiftUI
+
+            @main
+            struct MyApp: App {
+                private let config = ThunderIDConfig(
+                    clientId: "<your-client-id>",
+                    scopes: ["openid", "profile", "email"],
+                    afterSignInUrl: "com.example.myapp://callback",
+                    afterSignOutUrl: "com.example.myapp://callback",
+                    fetchUserProfile: false,
+                    endpoints: .init(wellKnown: "https://idp.example.com/.well-known/openid-configuration")
+                )
+
+                var body: some Scene {
+                    WindowGroup {
+                        ContentView()
+                            .thunderIDProvider(config: config)
+                    }
+                }
+            }
+        note: Choreo Identity & Access Management serves the user profile endpoint, but the SDK calls it under baseUrl. To
+          use it, also set baseUrl to the provider's root URL, such as https://idp.example.com, and leave
+          fetchUserProfile on. Without baseUrl, keep it off.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: swift
+            content: 'ThunderIDConfig(baseUrl: "https://idp.example.com", clientId: "<your-client-id>")'
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, or leaves an endpoint
+            out, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths.
+      - title: Sign in through the system browser
+        description: Build the URL with `signInURL()`, which reads the provider's discovery document first. Open it with
+          `FederatedAuthSession`, then hand the callback URL to `handleRedirectCallback(url:)`.
+        code:
+          file: ContentView.swift
+          lang: swift
+          content: |-
+            import SwiftUI
+            import ThunderID
+            import ThunderIDSwiftUI
+
+            struct ContentView: View {
+                @EnvironmentObject var state: ThunderIDState
+
+                var body: some View {
+                    if let user = state.user {
+                        Text(user.email ?? user.sub ?? "Signed in")
+                        Button("Sign out") {
+                            Task {
+                                _ = try? await state.client.signOut()
+                                await state.refresh()
+                            }
+                        }
+                    } else {
+                        Button("Sign in") {
+                            Task { await signIn() }
+                        }
+                    }
+                }
+
+                private func signIn() async {
+                    do {
+                        let url = try await state.client.signInURL()
+                        let callback = try await FederatedAuthSession().authenticate(
+                            url: url,
+                            callbackURLScheme: "com.example.myapp"
+                        )
+                        _ = try await state.client.handleRedirectCallback(url: callback)
+                        await state.refresh()
+                    } catch {
+                        print("Sign-in failed: \(error)")
+                    }
+                }
+            }
+        note: Use signInURL(), not buildSignInURL(). The synchronous method does not read the discovery document first.
+      - title: Read standard claims
+        description: The `givenName` and `familyName` accessors read {{ProductName}} claim names. Read the standard OpenID
+          Connect claims by name. They are present only when the access token or the userinfo response carries them.
+        code:
+          lang: swift
+          content: |-
+            let givenName = state.user?["given_name"] as? String
+            let familyName = state.user?["family_name"] as? String
+
+rail:
+  statsTitle: Package
+  stats:
+    - {label: Package, value: "ThunderID"}
+    - {label: Registry, value: "CocoaPods"}
+    - {label: Licence, value: "Apache 2.0"}
+  relatedTitle: Related SDKs
+  related: [android, flutter]

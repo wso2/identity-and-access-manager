@@ -1,12 +1,12 @@
 # Integrate {{productName}} Authentication in an Express Application (Custom UI / Embedded Mode)
 
 ## Context
-I have an Express application and I want to integrate {{productName}} authentication using the ThunderID Express SDK in embedded (app-native) mode, rendering my own sign-in form instead of redirecting to {{productName}}-hosted pages.
+I have an Express application and I want to integrate {{productName}} authentication using the Choreo Identity and Access Manager Express SDK in embedded (app-native) mode, rendering my own sign-in form instead of redirecting to {{productName}}-hosted pages.
 
 ## Requirements
 - Use `@thunderid/express` in a Node.js + Express application
 - Use `cookie-parser` and `express.json()` middleware
-- Configure ThunderID middleware with `baseUrl`, `applicationId`, and `mode: 'embedded'`
+- Configure Choreo Identity and Access Manager middleware with `baseUrl`, `applicationId`, and `mode: 'embedded'`
 - Add a `/flow/sign-in` route using `handleFlow()` that proxies each step of the flow to the Flow Execution API
 - Serve a `/login` page with a plain HTML form that POSTs to `/flow/sign-in` and re-renders whatever fields the flow response asks for next
 - Add `/logout` with `handleSignOut()`

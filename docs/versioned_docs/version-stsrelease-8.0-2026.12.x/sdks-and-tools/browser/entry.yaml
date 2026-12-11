@@ -1,0 +1,371 @@
+# SDKs & tools registry entry. Schema: docs/src/types/ecosystem.ts
+# Metadata for one entry. Its pages, when it has any, sit beside this file or
+# under another content tree; `docs:` below says where.
+id: browser
+name: Browser
+icon: BrowserLogo
+category: spa
+type: sdk
+origin: official
+status: ga
+package:
+  name: "@thunderid/browser"
+  manager: npm
+description: Vanilla JavaScript SDK for browser apps without a framework.
+docs:
+  overview: /docs/next/sdks-and-tools/browser/overview
+  quickstart: /docs/next/getting-started/connect-your-application/browser
+links:
+  github: https://github.com/thunder-id/javascript-sdks
+  package: https://www.npmjs.com/package/@thunderid/browser
+  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-browser
+# Offers the quickstart's released zip at the top of the page, from the samples repo releases.
+sample: quickstarts/quickstart-browser
+apiReference:
+  source: typedoc
+
+sections:
+  - type: api
+    id: api
+    title: API reference
+    intro: Every export is fully typed. The signatures and props below come from the package's own reference documentation,
+      so what is listed here is what the installed version ships.
+    kindTones:
+      function: accent
+    exports:
+    - group: Functions
+      kind: function
+      name: Configuration
+      description: The `initialize()` method accepts a configuration object that controls how the SDK connects to your
+        {{ProductName}} instance and manages authentication.
+      example: |-
+        import { ThunderIDBrowserClient } from '@thunderid/browser'
+
+        const auth = new ThunderIDBrowserClient()
+
+        await auth.initialize({
+          clientId: '<your-client-id>',
+          baseUrl: 'https://localhost:8090',
+        })
+    - group: Functions
+      kind: function
+      name: Event Hooks
+      description: The Browser SDK provides an event-driven system for reacting to authentication lifecycle events.
+        Register callbacks using the `on()` method to respond to sign-in, sign-out, HTTP request events, and more.
+      example: |-
+        import { Hooks } from '@thunderid/browser'
+
+        auth.on(Hooks.SignIn, (user) => {
+          console.log('User signed in:', user.displayName)
+        })
+
+        auth.on(Hooks.SignOut, () => {
+          console.log('User signed out')
+          window.location.href = '/'
+        })
+    - group: Functions
+      kind: function
+      name: ThunderIDBrowserClient
+      description: The `ThunderIDBrowserClient` is the core class of the `@thunderid/browser` SDK. It manages the full
+        authentication lifecycle for browser-based applications, including sign-in, sign-out, token management, and
+        authenticated HTTP requests.
+      rowsLabel: Organization Unit Methods
+      rows:
+      - name: 'getAccessibleOrganizationUnits(config)'
+        type: Promise<AccessibleOrganizationUnitList>
+        description: 'An exported function rather than a method. Lists the organization units the signed-in user can
+          access, from `GET /users/me/ous`. `scope: ''siblings''` narrows the list to the accessible units that share the parent of the current unit; `limit` and `offset` page it. Pass `fetcher: createHttpClientFetcher()` to attach the
+          access token.'
+      - name: 'getCurrentOrganizationUnit()'
+        type: Promise<CurrentOrganizationUnit | null>
+        description: The organization unit the session was issued for, from its `ouId`, `ouHandle`, and `ouName` claims,
+          or `null` when it names none. The claims are not verified, so use the result for display only.
+      - name: 'switchOrganizationUnit(organizationUnitId, options?)'
+        type: Promise<User | undefined>
+        description: 'Signs in again, bounded to another organization unit, reusing the SSO session where it can. In
+          redirect mode, it exchanges a device secret from a `device_sso` sign-in at `{baseUrl}/ou/{ouId}/oauth2/token`.
+          Without one, it tries a silent `prompt=none` sign-in in a hidden iframe, then redirects to the unit''s
+          authorization endpoint unless `redirect` is `false`. App-native mode starts an `AUTHENTICATION` flow with
+          `ouId`. Backend mode calls the backend''s `ouSwitch` endpoint (`POST {ouSwitch}?ouId=<id>`, `/api/auth/switch`
+          by default), reads the session again in place, and falls back to the backend''s sign-in with `ouId` when the
+          backend needs the user. A failed switch keeps the previous session, unless the backend reports that its session
+          has ended, and throws a code from `OrganizationUnitSwitchErrorCodes`.'
+      example: |-
+        import { ThunderIDBrowserClient } from '@thunderid/browser'
+
+        const auth = new ThunderIDBrowserClient()
+
+        await auth.initialize({
+          clientId: '<your-client-id>',
+          baseUrl: 'https://localhost:8090',
+          afterSignInUrl: window.location.origin,
+          afterSignOutUrl: window.location.origin,
+        })
+
+        export default auth
+
+  - type: quickstart
+    id: quickstart
+    title: Get started
+    intro: Provider, session, and a protected route, start to finish.
+    label: Connect your application
+    path: Getting started / Connect your application / Browser
+    outro: The quickstart is maintained alongside the rest of the getting-started guides so it stays in step with the
+      platform. This page covers the package itself.
+  - type: guides
+    id: guides
+    title: Guides
+    intro: Task-focused walkthroughs maintained alongside the SDK.
+
+guides:
+  - id: accessing-protected-apis
+    title: Accessing Protected APIs
+    icon: key
+    description: Make authenticated HTTP requests from a browser application using the Browser SDK's built-in HTTP client.
+    intro: When building applications with {{ProductName}}, you often need to call protected APIs that require authentication.
+      The Browser SDK provides built-in methods for making authenticated HTTP requests with automatic token management.
+    sections:
+    - type: steps
+      id: steps
+      title: Accessing Protected APIs
+      steps:
+      - title: Using the Built-In HTTP Client
+        description: 'The `ThunderIDBrowserClient` provides `httpRequest()` and `httpRequestAll()` methods that automatically
+          attach the access token as a Bearer token to outgoing requests. ### Basic API Request'
+        code:
+          file: src/api.js
+          lang: js
+          content: |2-
+
+            async function fetchUserData(userId) {
+              const response = await auth.httpRequest({
+                url: `https://localhost:8090/users/${userId}`,
+                method: 'GET',
+                headers: {
+                  Accept: 'application/json',
+                },
+              })
+
+              return response.data
+            }
+      - title: Using the Access Token Directly
+        description: 'If you prefer to use your own HTTP client (e.g., `fetch` or `axios`), retrieve the access token
+          and attach it manually:'
+        code:
+          file: src/api.js
+          lang: js
+          content: |2-
+
+            async function fetchWithToken(url) {
+              const token = await auth.getAccessToken()
+
+              const response = await fetch(url, {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  Accept: 'application/json',
+                },
+              })
+
+              return response.json()
+            }
+      - title: Error Handling
+        description: 'Handle API errors by catching exceptions from `httpRequest()`:'
+        code:
+          file: src/api.js
+          lang: js
+          content: |2-
+
+            async function fetchData() {
+              try {
+                const response = await auth.httpRequest({
+                  url: 'https://localhost:8090/users',
+                  method: 'GET',
+                })
+
+                return response.data
+              } catch (error) {
+                if (error.response?.status === 401) {
+                  // Token expired or invalid — trigger re-authentication
+                  await auth.signIn()
+                } else {
+                  console.error('API error:', error.message)
+                }
+              }
+            }
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to a browser application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Browser SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - getUser()
+        - Built from the ID token's claims.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - signOut()
+        - Signs the user out at the provider's end_session_endpoint.
+      - cells:
+        - getUserProfile(), organization units and management APIs
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Token response
+        - Must include expires_in. Without it the session never reads as signed in.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint the SDK clears the local session and starts a new sign-in redirect.
+      - cells:
+        - CORS
+        - The SDK calls the discovery, token and JWKS endpoints from the browser, so the provider must allow your application's
+          origin on them, naming it in Access-Control-Allow-Origin rather than `*`, because the requests carry credentials.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select JavaScript.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://app.localhost:5173.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: Choreo Identity & Access Management does not answer cross-origin requests from localhost, so the browser blocks
+          the SDK's calls from http://localhost:5173. Open your app at http://app.localhost:5173 instead. Browsers send any
+          .localhost name to your own machine.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/browser
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/browser
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/browser
+      - title: Initialize the client
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. From `@thunderid/browser` 1.31.0, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. Set `clientId` to the client ID you copied.
+        code:
+          file: src/auth.js
+          lang: js
+          content: |-
+            import {ThunderIDBrowserClient} from '@thunderid/browser'
+
+            const auth = new ThunderIDBrowserClient()
+
+            await auth.initialize({
+              clientId: '<your-client-id>',
+              afterSignInUrl: window.location.origin,
+              afterSignOutUrl: window.location.origin,
+              scopes: ['openid', 'profile', 'email'],
+              endpoints: {wellKnown: 'https://idp.example.com/.well-known/openid-configuration'},
+            })
+
+            export default auth
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: js
+            content: 'await auth.initialize({baseUrl: ''https://idp.example.com'', clientId: ''<your-client-id>''})'
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths. When the document is read but leaves an endpoint out,
+            the SDK does not fall back to the base URL for it. Set that endpoint in `endpoints` yourself.
+      - title: Complete the redirect, then sign in and out
+        description: 'Call `signIn({callOnlyOnRedirect: true})` on every page load. It exchanges the authorization code
+          when the provider has redirected back, and does nothing otherwise.'
+        code:
+          file: src/main.js
+          lang: js
+          content: |-
+            import auth from './auth.js'
+
+            await auth.signIn({callOnlyOnRedirect: true})
+
+            if (await auth.isSignedIn()) {
+              const user = await auth.getUser()
+
+              console.log('Signed in as', user.email ?? user.displayName)
+              document.querySelector('#sign-out').addEventListener('click', () => auth.signOut())
+            } else {
+              document.querySelector('#sign-in').addEventListener('click', () => auth.signIn())
+            }
+        note: The user object holds the ID token's claims without sub. Read sub from getDecodedIdToken().
+
+rail:
+  statsTitle: Package
+  stats:
+    - {label: Package, value: "@thunderid/browser"}
+    - {label: Registry, value: "npm"}
+    - {label: Licence, value: "Apache 2.0"}
+  relatedTitle: Related SDKs
+  related: [javascript, react, vue]

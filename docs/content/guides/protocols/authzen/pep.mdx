@@ -19,7 +19,7 @@ The configured AuthZEN PDP owns the authorization policy. <ProductName /> provid
 sequenceDiagram
     autonumber
     participant PEP as PEP
-    participant T as ThunderID (PDP)
+    participant T as Choreo Identity and Access Manager (PDP)
     participant PDP as Configured AuthZEN PDP
 
     PEP->>T: AuthZEN evaluation request
@@ -38,7 +38,7 @@ When a PEP calls <ProductName /> with an AuthZEN evaluation, <ProductName /> val
 sequenceDiagram
     autonumber
     participant C as Client
-    participant T as ThunderID (PEP)
+    participant T as Choreo Identity and Access Manager (PEP)
     participant PDP as Configured AuthZEN PDP
 
     C->>T: Request token

@@ -8,7 +8,7 @@ description: The HTTP call {{ProductName}} makes to an intent's processor to app
 
 A processor is the resource owner's endpoint that decides on the authorization details of an intent. <ProductName /> posts each requested detail to the processor of its intent before the user is asked to consent, or before a `client_credentials` token is issued. The processor approves or refuses each detail, and may fill in or change the fields that the intent's [field policies](../intents.mdx#field-policies) leave to it.
 
-A processor is configured on the intent, as described in [Attach a Processor](../intents.mdx#attach-a-processor). The OpenAPI description of the call is [`api/extensions/authorization-details-processor.yaml`](https://github.com/thunder-id/thunderid/blob/main/api/extensions/authorization-details-processor.yaml) in the <ProductName /> repository.
+A processor is configured on the intent, as described in [Attach a Processor](../intents.mdx#attach-a-processor). The OpenAPI description of the call is [`api/extensions/authorization-details-processor.yaml`](https://github.com/wso2/identity-and-access-manager/blob/main/api/extensions/authorization-details-processor.yaml) in the <ProductName /> repository.
 
 ## When the Processor Is Called
 

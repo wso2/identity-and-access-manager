@@ -24,7 +24,7 @@ import ProductName from '@site/src/components/ProductName';
 export default function EcosystemCTA(): JSX.Element {
   const {siteConfig} = useDocusaurusContext();
   const config = siteConfig.customFields?.product as DocusaurusProductConfig;
-  const discussionUrl = `${config.project.source.github.discussionsUrl}/new?category=ideas&title=${encodeURIComponent('[Request SDK]')}`;
+  const requestUrl = `${config.project.source.github.issuesUrl}/new?title=${encodeURIComponent('[Request SDK]')}`;
 
   return (
     <Box sx={{maxWidth: 1200, mx: 'auto', px: {xs: 2, sm: 4}, pb: {xs: 8, md: 10}}}>
@@ -63,20 +63,20 @@ export default function EcosystemCTA(): JSX.Element {
             Don&rsquo;t see your framework?
           </Typography>
           <Typography sx={{fontSize: '14.5px', lineHeight: 1.65, color: 'text.secondary'}}>
-            Start a discussion and it can be brought in as an official out-of-the-box SDK or a community integration.
+            Open an issue and it can be brought in as an official out-of-the-box SDK or a community integration.
             Every <ProductName /> SDK is built on the same framework-agnostic core, adding a new one is straightforward.
           </Typography>
         </Box>
         <Button
           variant="contained"
           color="primary"
-          href={discussionUrl}
+          href={requestUrl}
           target="_blank"
           rel="noopener noreferrer"
           size="large"
           endIcon={<ArrowRight size={14} strokeWidth={2.4} />}
         >
-          Start a discussion
+          Open an issue
         </Button>
       </Box>
     </Box>

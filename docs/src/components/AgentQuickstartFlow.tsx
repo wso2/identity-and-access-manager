@@ -17,6 +17,7 @@
 import {Box, Typography} from '@wso2/oxygen-ui';
 import {BookOpen, Bot, GraduationCap, ShieldCheck, Sparkles, User, Zap} from '@wso2/oxygen-ui-icons-react';
 import React from 'react';
+import {splitLabel} from '@site/src/utils/svgLabel';
 
 // Theme-aware building blocks shared by both quickstart flow figures. Every
 // colour is a CSS variable, so the diagrams follow the light/dark toggle.
@@ -100,7 +101,12 @@ function ThunderNode({left, top, width = 150, height = 80}: {left: number; top: 
   return (
     <Box sx={{...surfaceCardSx, left, top, width, height}}>
       <Box aria-hidden sx={{...iconStrokeSx, color: 'var(--ifm-color-primary)'}}><Zap size={24} /></Box>
-      <Typography component="span" sx={{...cardTitleSx, color: 'var(--ifm-font-color-base)'}}>ThunderID</Typography>
+      {/* A long product name breaks onto two lines at a smaller size so it stays inside the card. */}
+      <Typography component="span" sx={{...cardTitleSx, color: 'var(--ifm-font-color-base)', fontSize: '0.8rem', lineHeight: 1.2, textAlign: 'center'}}>
+        {splitLabel('Choreo Identity and Access Manager').map((line, i) => (
+          <React.Fragment key={line}>{i > 0 && <br />}{line}</React.Fragment>
+        ))}
+      </Typography>
     </Box>
   );
 }
@@ -172,7 +178,7 @@ export function AgentOwnTokenFlow({action = 'List modules'}: {action?: string}) 
   const W = 600;
   const H = 320;
   return (
-    <Figure label="The user asks; the agent gets its own token from ThunderID and calls a tool with it" width={W} height={H}>
+    <Figure label="The user asks; the agent gets its own token from Choreo Identity and Access Manager and calls a tool with it" width={W} height={H}>
       <Box component="svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden sx={{position: 'absolute', inset: 0, pointerEvents: 'none'}}>
         {arrowDefs('own-arrow')}
         {/* User → Agent: asks */}
@@ -185,7 +191,7 @@ export function AgentOwnTokenFlow({action = 'List modules'}: {action?: string}) 
         <path d="M340,246 H449" style={lineSx} markerEnd="url(#own-arrow)" />
       </Box>
 
-      <ThunderNode left={210} top={12} width={130} height={72} />
+      <ThunderNode left={195} top={12} width={160} height={72} />
       <UserNode left={8} top={205} width={100} height={82} />
       <AgentNode left={210} top={205} width={130} height={82} />
       <ToolNode left={455} top={78} width={140} action={action} actionIcon={<BookOpen size={24} />} />
@@ -206,7 +212,7 @@ export function AgentOboFlow({action = 'Enroll module'}: {action?: string}) {
   const W = 600;
   const H = 340;
   return (
-    <Figure label="The agent has the user authenticate at ThunderID, gets a delegated token, and calls a tool with the user's authority" width={W} height={H}>
+    <Figure label="The agent has the user authenticate at Choreo Identity and Access Manager, gets a delegated token, and calls a tool with the user's authority" width={W} height={H}>
       <Box component="svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden sx={{position: 'absolute', inset: 0, pointerEvents: 'none'}}>
         {arrowDefs('obo-arrow')}
         {/* Agent → User: authenticate (up) */}
@@ -220,7 +226,7 @@ export function AgentOboFlow({action = 'Enroll module'}: {action?: string}) {
       </Box>
 
       <UserNode left={25} top={24} width={130} height={76} />
-      <ThunderNode left={385} top={24} width={160} height={76} />
+      <ThunderNode left={380} top={24} width={170} height={76} />
       <AgentNode left={25} top={230} width={140} height={90} />
       <ToolNode left={420} top={158} width={140} action={action} actionIcon={<GraduationCap size={24} />} />
 

@@ -15,7 +15,9 @@
 // under the License.
 
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import SvgLabelLines from './SvgLabelLines';
 import type {DocusaurusProductConfig} from '@site/docusaurus.product.config';
+import {labelOffsetBelow} from '@site/src/utils/svgLabel';
 import './GatewayIntegrationDiagram.css';
 
 interface STSIntegrationDiagramProps {
@@ -76,15 +78,21 @@ export function STSIntegrationDiagram({gatewayName, gatewayLogo = undefined, gat
         {/* ThunderID — right, 240×250 */}
         <g className="sts-diagram__idp" transform="translate(680,80)">
           <rect width="240" height="250" rx="10" />
-          {/* logo-mini icon scaled to 36×45, centered horizontally */}
-          <g transform="translate(102,90) scale(0.174)">
-            <path d="M55.4763 26.4391L58.8866 0H0V26.4391H55.4763Z" className="sts-diagram__idp-logo-dark" />
-            <path d="M39.8438 147.407L49.5455 72.2839H4.9909e-05V256.743H60.5602L80.048 147.407H39.8438Z" className="sts-diagram__idp-logo-accent" />
-            <path d="M192.42 59.361C182.782 40.2307 168.929 25.5705 150.903 15.3381C145.501 12.2662 139.761 9.6605 133.703 7.5208L115.401 103.702H159.757L76.2987 256.743H83.3735C109.449 256.743 131.69 251.574 150.14 241.236C168.569 230.897 182.634 216.131 192.356 196.959C202.058 177.765 206.909 154.8 206.909 128.043C206.909 101.286 202.079 78.5123 192.441 59.3821L192.42 59.361Z" className="sts-diagram__idp-logo-accent" />
+          {/* logo-mini mark, 40×40, centered horizontally */}
+          <g transform="translate(100,92.5) scale(0.1905) translate(-84.53,-84.53)">
+            <g transform="translate(89.554 84.530) scale(0.149802)" className="sts-diagram__idp-logo">
+              <ellipse cx="1121.72" cy="446.86" rx="213.06" ry="96.05" />
+              <ellipse cx="994.89" cy="214.11" rx="205.12" ry="81.09" />
+              <ellipse cx="742.48" cy="38.71" rx="223.72" ry="38.71" />
+              <ellipse cx="1121.72" cy="954.99" rx="213.06" ry="96.05" />
+              <ellipse cx="994.89" cy="1187.74" rx="205.12" ry="81.09" />
+              <ellipse cx="742.48" cy="1363.14" rx="223.72" ry="38.71" />
+              <ellipse cx="213.06" cy="700.92" rx="213.06" ry="96.05" />
+              <ellipse cx="287.14" cy="933.67" rx="173.98" ry="81.09" />
+              <ellipse cx="287.14" cy="468.17" rx="173.98" ry="81.09" />
+            </g>
           </g>
-          <text x="120" y="158" textAnchor="middle" className="sts-diagram__box-title sts-diagram__idp-name">
-            {productName}
-          </text>
+          <SvgLabelLines breakAt="last-word" label={productName} x={120} y={158} lineHeight={18} grow="down" textAnchor="middle" className="sts-diagram__box-title sts-diagram__idp-name" />
         </g>
 
         {/* Gateway — below Application, 240×64 */}
@@ -222,15 +230,21 @@ export function PDPIntegrationDiagram({
           {/* ThunderID AuthZEN PDP */}
           <g className="sts-diagram__idp" transform="translate(380,210)">
             <rect width="260" height="135" rx="10" />
-            <g transform="translate(112,28) scale(0.174)">
-              <path d="M55.4763 26.4391L58.8866 0H0V26.4391H55.4763Z" className="sts-diagram__idp-logo-dark" />
-              <path d="M39.8438 147.407L49.5455 72.2839H4.9909e-05V256.743H60.5602L80.048 147.407H39.8438Z" className="sts-diagram__idp-logo-accent" />
-              <path d="M192.42 59.361C182.782 40.2307 168.929 25.5705 150.903 15.3381C145.501 12.2662 139.761 9.6605 133.703 7.5208L115.401 103.702H159.757L76.2987 256.743H83.3735C109.449 256.743 131.69 251.574 150.14 241.236C168.569 230.897 182.634 216.131 192.356 196.959C202.058 177.765 206.909 154.8 206.909 128.043C206.909 101.286 202.079 78.5123 192.441 59.3821L192.42 59.361Z" className="sts-diagram__idp-logo-accent" />
+            <g transform="translate(110,30.5) scale(0.1905) translate(-84.53,-84.53)">
+              <g transform="translate(89.554 84.530) scale(0.149802)" className="sts-diagram__idp-logo">
+                <ellipse cx="1121.72" cy="446.86" rx="213.06" ry="96.05" />
+                <ellipse cx="994.89" cy="214.11" rx="205.12" ry="81.09" />
+                <ellipse cx="742.48" cy="38.71" rx="223.72" ry="38.71" />
+                <ellipse cx="1121.72" cy="954.99" rx="213.06" ry="96.05" />
+                <ellipse cx="994.89" cy="1187.74" rx="205.12" ry="81.09" />
+                <ellipse cx="742.48" cy="1363.14" rx="223.72" ry="38.71" />
+                <ellipse cx="213.06" cy="700.92" rx="213.06" ry="96.05" />
+                <ellipse cx="287.14" cy="933.67" rx="173.98" ry="81.09" />
+                <ellipse cx="287.14" cy="468.17" rx="173.98" ry="81.09" />
+              </g>
             </g>
-            <text x="130" y="96" textAnchor="middle" className="sts-diagram__box-title sts-diagram__idp-name">
-              {productName}
-            </text>
-            <text x="130" y="114" textAnchor="middle" className="sts-diagram__box-sub">
+            <SvgLabelLines breakAt="last-word" label={productName} x={130} y={96} lineHeight={18} grow="center" textAnchor="middle" className="sts-diagram__box-title sts-diagram__idp-name" />
+            <text x="130" y={114 + labelOffsetBelow(productName, 18, 'center', 22, 'last-word')} textAnchor="middle" className="sts-diagram__box-sub">
               AuthZEN PDP
             </text>
           </g>
@@ -306,15 +320,21 @@ export function PDPIntegrationDiagram({
         {/* ThunderID AuthZEN PDP */}
         <g className="sts-diagram__idp" transform="translate(700,180)">
           <rect width="260" height="160" rx="10" />
-          <g transform="translate(112,38) scale(0.174)">
-            <path d="M55.4763 26.4391L58.8866 0H0V26.4391H55.4763Z" className="sts-diagram__idp-logo-dark" />
-            <path d="M39.8438 147.407L49.5455 72.2839H4.9909e-05V256.743H60.5602L80.048 147.407H39.8438Z" className="sts-diagram__idp-logo-accent" />
-            <path d="M192.42 59.361C182.782 40.2307 168.929 25.5705 150.903 15.3381C145.501 12.2662 139.761 9.6605 133.703 7.5208L115.401 103.702H159.757L76.2987 256.743H83.3735C109.449 256.743 131.69 251.574 150.14 241.236C168.569 230.897 182.634 216.131 192.356 196.959C202.058 177.765 206.909 154.8 206.909 128.043C206.909 101.286 202.079 78.5123 192.441 59.3821L192.42 59.361Z" className="sts-diagram__idp-logo-accent" />
+          <g transform="translate(110,40.5) scale(0.1905) translate(-84.53,-84.53)">
+            <g transform="translate(89.554 84.530) scale(0.149802)" className="sts-diagram__idp-logo">
+              <ellipse cx="1121.72" cy="446.86" rx="213.06" ry="96.05" />
+              <ellipse cx="994.89" cy="214.11" rx="205.12" ry="81.09" />
+              <ellipse cx="742.48" cy="38.71" rx="223.72" ry="38.71" />
+              <ellipse cx="1121.72" cy="954.99" rx="213.06" ry="96.05" />
+              <ellipse cx="994.89" cy="1187.74" rx="205.12" ry="81.09" />
+              <ellipse cx="742.48" cy="1363.14" rx="223.72" ry="38.71" />
+              <ellipse cx="213.06" cy="700.92" rx="213.06" ry="96.05" />
+              <ellipse cx="287.14" cy="933.67" rx="173.98" ry="81.09" />
+              <ellipse cx="287.14" cy="468.17" rx="173.98" ry="81.09" />
+            </g>
           </g>
-          <text x="130" y="106" textAnchor="middle" className="sts-diagram__box-title sts-diagram__idp-name">
-            {productName}
-          </text>
-          <text x="130" y="124" textAnchor="middle" className="sts-diagram__box-sub">
+          <SvgLabelLines breakAt="last-word" label={productName} x={130} y={106} lineHeight={18} grow="center" textAnchor="middle" className="sts-diagram__box-title sts-diagram__idp-name" />
+          <text x="130" y={124 + labelOffsetBelow(productName, 18, 'center', 22, 'last-word')} textAnchor="middle" className="sts-diagram__box-sub">
             AuthZEN PDP
           </text>
         </g>

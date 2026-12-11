@@ -88,22 +88,36 @@ export default function Footer(): JSX.Element {
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: {xs: '1fr', sm: 'repeat(2, 1fr)', md: '2fr 1fr 1fr 1fr'},
+            gridTemplateColumns: {xs: '1fr', sm: 'repeat(2, 1fr)', md: '2fr 1fr'},
             gap: {xs: 4, md: 5},
             mb: 4,
           }}
         >
           {/* Brand column */}
           <Box>
-            <Box sx={{mb: 3}}>
+            {/* The logo is an icon-only mark, so the product name sits beside it as text. */}
+            <Box sx={{mb: 3, display: 'flex', alignItems: 'center', gap: 1.5}}>
               <ThemedImage
                 sources={{
-                  light: withBaseUrl('/assets/images/logo.svg'),
-                  dark: withBaseUrl('/assets/images/logo-inverted.svg'),
+                  light: withBaseUrl('/assets/images/logo-mini.svg'),
+                  dark: withBaseUrl('/assets/images/logo-mini-inverted.svg'),
                 }}
                 alt={`${productConfig.project.name} Logo`}
-                style={{height: 48}}
+                style={{height: 40}}
               />
+              <Box
+                component="span"
+                sx={{
+                  fontFamily: "'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif",
+                  fontSize: '1.05rem',
+                  fontWeight: 700,
+                  letterSpacing: '-0.01em',
+                  lineHeight: 1.25,
+                  color: 'var(--ifm-font-color-base)',
+                }}
+              >
+                {productConfig.project.name}
+              </Box>
             </Box>
           </Box>
 
@@ -111,31 +125,9 @@ export default function Footer(): JSX.Element {
           <FooterColumn
             title="Product"
             links={[
-              {label: 'Docs', href: '/docs/next/getting-started/get-thunderid'},
+              {label: 'Docs', href: '/docs/next/'},
               {label: 'APIs', href: '/docs/next/apis'},
               {label: 'SDKs', href: '/sdks-and-tools'},
-            ]}
-          />
-
-          {/* Community column */}
-          <FooterColumn
-            title="Community"
-            links={[
-              {label: 'Contributing', href: '/community/contributing/propose-a-feature'},
-              {label: 'Events', href: '/events'},
-              {label: 'Discord', href: productConfig.project.community.discord.channelUrl},
-              {label: 'Discussions', href: productConfig.project.source.github.discussionsUrl},
-              {label: 'Report an Issue', href: productConfig.project.source.github.issuesUrl},
-            ]}
-          />
-
-          {/* Resources column */}
-          <FooterColumn
-            title="Resources"
-            links={[
-              {label: 'Releases', href: productConfig.project.source.github.releasesUrl},
-              {label: 'GitHub', href: productConfig.project.source.github.url},
-              {label: 'Brand Guidelines', href: '/brand'},
             ]}
           />
         </Box>

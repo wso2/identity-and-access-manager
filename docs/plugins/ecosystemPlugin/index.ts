@@ -264,8 +264,9 @@ function pruneDocPaths(byVersion: Record<string, EcosystemEntry[]>, docPaths: Ma
  */
 export default function ecosystemPlugin(context: LoadContext): Plugin {
   const {siteDir, siteConfig} = context;
-  const productName = (siteConfig.customFields?.product as {project: {name: string}} | undefined)?.project.name ?? '';
-  const productSlug = productName.toLowerCase();
+  const project = (siteConfig.customFields?.product as {project: {name: string; slug: string}} | undefined)?.project;
+  const productName = project?.name ?? '';
+  const productSlug = project?.slug ?? '';
   let loaded: EcosystemGlobalData | undefined;
 
   return {

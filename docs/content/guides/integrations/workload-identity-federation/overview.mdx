@@ -33,13 +33,13 @@ Federation removes this static key. The workload proves who it is to <ProductNam
 ```mermaid
 sequenceDiagram
     participant W as Workload
-    participant TID as ThunderID
+    participant TID as Choreo Identity and Access Manager
     participant P as External platform
     participant API as Platform API
     W->>TID: client_credentials with client ID and secret
     TID-->>W: Signed JWT (its own access token)
     W->>P: Token exchange with signed JWT
-    P->>P: Verify the signature against ThunderID's public keys
+    P->>P: Verify the signature against Choreo Identity and Access Manager's public keys
     P->>P: Match the claims against a mapping rule
     P-->>W: Platform access token (short-lived)
     W->>API: Request with the access token as a bearer token

@@ -14,6 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import SvgLabelLines from './SvgLabelLines';
+import {splitLabel} from '@site/src/utils/svgLabel';
+
 /* ── Types ──────────────────────────────────────────────────────────────── */
 
 export interface MessageRow {
@@ -40,6 +43,8 @@ const ACTOR_Y = 14;
 const ACTOR_H = 36;
 const ACTOR_W = 175;
 const LABEL_LINE_H = 22;
+// Line pitch for an actor label that wraps onto two lines.
+const ACTOR_LABEL_LINE_H = 16;
 const NOTE_ROW_H = 48;
 const LEFT_PAD = 40;
 const RIGHT_PAD = 40;
@@ -66,6 +71,8 @@ export function SequenceDiagram({ actors, gaps = [], rows, ariaLabel }: Sequence
     actorXPositions.push(actorXPositions[i - 1] + (gaps?.[i - 1] ?? defaultGap));
   }
   const svgW = actorXPositions[actorCount - 1] + ACTOR_W / 2 + RIGHT_PAD;
+  // Every actor box grows by one line when any label wraps, so the boxes stay level.
+  const actorH = actors.some((a) => splitLabel(a).length > 1) ? ACTOR_H + ACTOR_LABEL_LINE_H : ACTOR_H;
 
   // Helpers for multi-line labels.
   function labelLines(label: string | string[]): string[] {
@@ -86,7 +93,7 @@ export function SequenceDiagram({ actors, gaps = [], rows, ariaLabel }: Sequence
   const rowPitch = maxBlockH + LABEL_LINE_GAP + INTER_ROW_GAP;
 
   // First arrow sits low enough that the tallest label block clears the actor boxes.
-  const firstMsgY = ACTOR_Y + ACTOR_H + maxBlockH + LABEL_LINE_GAP + TOP_GAP;
+  const firstMsgY = ACTOR_Y + actorH + maxBlockH + LABEL_LINE_GAP + TOP_GAP;
 
   // Compute Y positions.
   //
@@ -126,11 +133,9 @@ export function SequenceDiagram({ actors, gaps = [], rows, ariaLabel }: Sequence
           const cx = actorXPositions[i];
           return (
             <g key={name}>
-              <rect x={cx - ACTOR_W / 2} y={ACTOR_Y} width={ACTOR_W} height={ACTOR_H} rx="6" className="seq-actor" />
-              <text x={cx} y={ACTOR_Y + ACTOR_H / 2} textAnchor="middle" dominantBaseline="central" className="seq-actor-label">
-                {name}
-              </text>
-              <line x1={cx} y1={ACTOR_Y + ACTOR_H} x2={cx} y2={totalH} className="seq-lifeline" />
+              <rect x={cx - ACTOR_W / 2} y={ACTOR_Y} width={ACTOR_W} height={actorH} rx="6" className="seq-actor" />
+              <SvgLabelLines label={name} x={cx} y={ACTOR_Y + actorH / 2} lineHeight={ACTOR_LABEL_LINE_H} grow="center" textAnchor="middle" dominantBaseline="central" className="seq-actor-label" />
+              <line x1={cx} y1={ACTOR_Y + actorH} x2={cx} y2={totalH} className="seq-lifeline" />
             </g>
           );
         })}

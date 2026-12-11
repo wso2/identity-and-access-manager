@@ -126,7 +126,7 @@ These `data` keys are what make per-agent analytics possible. They appear on tok
 
 **Where `sub_type` differs from `act_type`, the issuance is delegated**, and `act_sub` says on whose behalf. An agent acting for a user reports `act_type: agent` with `sub_type: user`.
 
-`sub` and `act_sub` are always opaque entity resource IDs, never the token's `sub` claim. An application can map that claim to a schema attribute such as an email address, and it varies per application for the same principal. Use `client_id` when you need a label a human recognizes, and the resource IDs when you need to join events. For the full data key reference, see [Observability](/community/contributing/contributing-code/backend-development/observability) in the contributor documentation.
+`sub` and `act_sub` are always opaque entity resource IDs, never the token's `sub` claim. An application can map that claim to a schema attribute such as an email address, and it varies per application for the same principal. Use `client_id` when you need a label a human recognizes, and the resource IDs when you need to join events.
 
 ## Field Shapes to Know About
 

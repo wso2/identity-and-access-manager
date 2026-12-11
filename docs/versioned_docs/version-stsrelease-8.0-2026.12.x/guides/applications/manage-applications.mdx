@@ -1,0 +1,161 @@
+---
+title: Manage Applications
+docType: guide
+sidebar_position: 1
+persona: iam
+description: Register, update, and delete applications to enable OAuth 2.0 authentication for your services.
+---
+
+# Manage Applications
+
+An application in <ProductName /> represents the client that your users sign in to. You register your web app, mobile app, or backend service as an application to configure the authentication experience and control which users can access it.
+
+Each application holds:
+
+- An **authentication flow** that defines the steps users follow to sign in.
+- An optional **registration and recovery flow** for self-service user sign-up and recovery.
+
+OAuth 2.0 applications additionally hold:
+
+- A **Client ID** (and optionally a **Client secret**) for token-based authentication.
+- OAuth 2.0 settings including redirect URIs, grant types, scopes, and token configuration.
+
+## Application Types
+
+<ProductName /> provides six application types. Choose the one that matches your architecture.
+
+| Type | Description | Client Secret |
+|------|-------------|---------------|
+| **Browser app** | For single-page applications (React, Angular, Vue) that run entirely in the browser.| No - public client |
+| **Full-stack app** | For server-rendered web applications (Express, Spring, .NET) where the backend handles the token exchange. | Yes - confidential client |
+| **Mobile app** | For native or cross-platform mobile apps (Swift, Kotlin, React Native, Flutter).| No - public client |
+| **Backend service** | For server-to-server communication with no user interaction (background jobs, internal APIs, microservices). | Yes - confidential client |
+| **MCP client** | For AI applications that connect to MCP servers using the Model Context Protocol. It may be a public or confidential client depending on its OAuth 2.0 configuration. | Depends on configuration |
+| **Custom App** | For applications that do not fit the other types, with full control over configuration. | Depends on configuration |
+
+The application type determines whether <ProductName /> issues a Flow Secret and whether the application can call the Flow Execution API directly to sign users in. See [Integration Models](../../key-concepts/authentication/integration-models.mdx#app-native) for how each type behaves.
+
+You set the application type when you create the application, and you cannot change it afterward. If you're creating applications through the REST API or a declarative resource instead of the Console, provide the `type` attribute with one of `browser`, `fullstack`, `mobile`, `m2m`, `mcp`, or `custom`; the API rejects a create request that omits it.
+
+## Create an Application
+
+Follow these steps in the <ProductName /> Console to register a new application.
+
+<Stepper stepNode="h3" as="h3">
+
+### Step 1: Select Technology or Application Type
+
+1. Sign in to the <ProductName /> Console.
+2. Navigate to **Applications** → **Add application**.
+3. Pick your **Technology** if your framework is listed (for example, React). <ProductName /> uses this to pre-configure the right defaults and SDK integration. If your framework isn't listed, select an **Application type** directly instead.
+
+### Step 2: Enter Application Name
+
+Enter an **Application name**. This name identifies the application in the Console and may be visible to users on the consent screen.
+
+### Step 3: Customize the Appearance
+
+Choose an **Application Logo** from the available icons, or click **Shuffle** to cycle through options. This logo appears on the sign-in page and consent screen.
+
+Select a **Theme**, **Classic** or **High Contrast**, for the authentication pages of this application.
+
+:::note
+Backend Service applications skip the appearance, sign-in options, and sign-in experience steps and go directly to the creation step.
+:::
+
+### Step 4: Select Sign-In Options
+
+Select the sign-in methods users will use to authenticate with this application (for example, Username & Password, Google, or Apple). At least one option is required.
+
+### Step 5: Configure the Sign-In Experience
+
+**Sign-in approach** determines how users reach the sign-in experience:
+
+- **Redirect to <ProductName /> sign-in/sign-up handling pages** (recommended): users are redirected to <ProductName />-hosted sign-in pages. You can customize these pages with the Flow Designer and integrate with SDKs.
+- **Embedded sign-in/sign-up components in your app**: the sign-in experience renders inside your application using <ProductName />'s UI components or APIs. No redirect occurs.
+
+:::note
+**Browser app** applications (SPAs) support only the **Redirect** approach. Because they run entirely in the browser as public clients, they cannot drive embedded (app-native) flow execution securely, so the embedded option is not offered for them. Other application types, such as **Mobile app** and **Full-stack app**, continue to support the embedded approach.
+:::
+
+**User Access** controls which user types can register with this application. Select one or more of the allowed user types (for example, **Customer** or **Person**). The selection appears as **Allowed user types** once the application exists.
+Learn more about user types in [User Types](../../users/user-types).
+
+When first-time users sign in with a social identity provider, ensure exactly one selected user type has **Allow self registration** enabled. See [Control Who Can Register](../application-settings#control-who-can-register).
+
+### Step 6: Configure Application
+
+This step varies based on your application type and sign-in options. Backend Service applications skip this step entirely.
+
+**Browser App and Full-stack App**: enter the **Hosting URL** where your application is deployed (for example, `https://yourapp.example.com`). For the callback URL, choose whether to use the same URL or provide a custom one.
+
+**Mobile app**: enter a **Deep Link or Universal Link** that <ProductName /> redirects users back to after authentication (for example, `com.example.app://auth/callback` or `https://yourapp.example.com/auth/callback`).
+
+If you selected **Passkey** as a sign-in option, this step also shows **Passkey Settings**. Configure the **Relying party name** (a label shown to users during passkey prompts) and, optionally, the **Relying party ID** (the domain passkeys are valid for, for example `yourapp.example.com`). Leave the relying party ID empty to use the host of the <ProductName /> sign-in page.
+
+:::note
+If you chose the **Embedded** sign-in approach in Step 5, this step only appears when Passkey is selected. Users then create and use passkeys on your application's own pages, so the **Relying party ID** is required: enter your application's domain.
+:::
+
+### Step 7: Create Application
+
+After creating an OAuth 2.0 application, <ProductName /> generates a **Client ID** which you can find on the **General** tab of the created application.
+
+For confidential clients (Full-stack App and Backend Service), <ProductName /> also generates a **Client secret** and displays it once during creation.
+
+:::warning
+Copy and store your **Client secret** before clicking **Continue**. <ProductName /> never shows it again. Treat it with the same level of security as a password. Never expose it in browser console, version control, or logs.
+:::
+
+</Stepper>
+
+## Update an Application
+
+To update an application:
+
+1. Navigate to **Applications** and open the application you want to edit.
+2. Update the relevant settings. Learn more about each setting in [Application Settings](../application-settings).
+3. Click **Save**.
+
+Changes take effect immediately for new authentication requests. Active sessions and issued access tokens are not affected until they expire. Rotating the client secret is the exception: when token revocation is on (`oauth.token_revocation.enabled`, the default), it also revokes the tokens issued through the application's client ID before the rotation, access and refresh tokens alike. Active sessions are not ended.
+
+## Suspend an Application
+
+Suspend an application to stop it from authenticating without deleting it. Suspending revokes the tokens issued to it or through its client ID, including user tokens. Sign-ins through the application are refused until it is unsuspended.
+
+1. Open the application from the **Applications** list.
+2. Click **Actions**. Select **Suspend**.
+3. Click **Suspend** to confirm.
+
+To lift the suspension, select **Unsuspend** from the same menu. Revoked tokens are not restored. Applications are never locked automatically. For what a suspension refuses and how to customize the suspend flows, see [Suspend and Restore Accounts](../../account-protection/suspend-and-restore-accounts).
+
+## Delete an Application
+
+To delete an application:
+
+1. Open the application from the **Applications** list.
+2. Click **Delete application** and confirm.
+
+:::warning
+Deleting an application is permanent. Any client using the application's Client ID will immediately lose the ability to authenticate. When token revocation is on (`oauth.token_revocation.enabled`, the default), the tokens already issued to the application or through its Client ID are also revoked. See [Token Revocation](../../protocols/oauth-oidc/token-revocation#deletion).
+:::
+
+## Scope Applications to a Project
+
+Every project on the control plane includes the system organization unit, and an application in a project is placed there or in one of the project's own organization units. When you manage applications through the REST API on the control plane, pass a project ID to work within a project. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
+
+- **List**: `GET /applications?projectId=<project-id>` returns the project's applications. To narrow the list to one organization unit, add `filter=ouId eq "<ou-id>"`. A project that does not exist, or an organization unit outside the project, returns an empty list.
+- **Create or update**: set `projectId` in the request body of `POST /applications` or `PUT /applications/{id}`. The control plane requires it on create, so a create request without `projectId` fails with `APP-1067`, even when it names an organization unit. On create, an application in a project without `ouId` is placed in the system organization unit. An update without `ouId` keeps the application's organization unit. With `ouId`, it must be the system organization unit or an organization unit of the project. Any other organization unit, including one that does not exist, fails the request with `APP-1064`. A project that does not exist fails the request with `APP-1063`.
+
+A data plane has no projects. It keeps a `projectId` it receives without checking it, so configuration imported from a control plane keeps its project, and `GET /applications?projectId=<project-id>` returns the applications that carry that project ID.
+
+## Permissions
+
+To manage applications, you need the root `system` permission or one of the application permissions, such as `system:app:view` to read applications or `system:app` for every action. The same permissions authorize Dynamic Client Registration and its client configuration endpoint. Through the management APIs, application permissions reach only the applications of the organization unit the caller holds them in. See [System Permissions](../users/manage-roles.mdx#system-permissions).
+
+## Next Steps
+
+- [Application Settings](../application-settings) - Configure OAuth 2.0, tokens, flows, and consent for your application
+- [Flows](../../flows/what-are-flows) - Build and assign custom authentication and registration flows
+- [Dynamic Client Registration](../../protocols/oauth-oidc/dynamic-client-registration) - Register OAuth 2.0 clients programmatically without using the Console
+- [Account Protection](../../account-protection/overview) - How a suspension holds an application

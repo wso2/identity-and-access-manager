@@ -1,6 +1,6 @@
 {
   "title": {
-    "message": "ThunderID",
+    "message": "Choreo Identity and Access Manager",
     "description": "The title in the navbar"
   },
   "item.label.Docs": {
@@ -18,10 +18,6 @@
   "item.label.Resources": {
     "message": "Resources",
     "description": "Navbar item for resources dropdown"
-  },
-  "item.label.Community": {
-    "message": "Community",
-    "description": "Navbar item for community section"
   },
   "item.label.🌍 Help translate": {
     "message": "🌍 Help translate",

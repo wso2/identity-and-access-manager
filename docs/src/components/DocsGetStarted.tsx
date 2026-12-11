@@ -65,7 +65,7 @@ const BROWSE_TOPICS = [
   },
   {
     label: 'Deployment',
-    description: 'Run ThunderID in production',
+    description: 'Run Choreo Identity and Access Manager in production',
     href: '/docs/next/deployment/deployment-paths',
     icon: (
       <svg
@@ -199,13 +199,13 @@ export default function DocsGetStarted(): JSX.Element {
             fontSize: {xs: '2.4rem', sm: '3rem'},
           }}
         >
-          ThunderID Docs
+          Choreo Identity and Access Manager Docs
         </Typography>
         <Typography
           variant="body1"
           sx={{color: 'text.secondary', fontSize: '1rem', whiteSpace: 'normal', overflowWrap: 'anywhere'}}
         >
-          Learn how to add sign-in, secure APIs, manage organizations, and connect AI agents with ThunderID.
+          Learn how to add sign-in, secure APIs, manage organizations, and connect AI agents with Choreo Identity and Access Manager.
         </Typography>
       </Box>
 

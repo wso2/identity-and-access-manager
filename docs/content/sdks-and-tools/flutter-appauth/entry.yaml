@@ -331,12 +331,8 @@ sections:
           that goes with it.
         ctas:
           - label: "{{ProductName}} issues"
-            href: https://github.com/thunder-id/thunderid/issues
+            href: https://github.com/wso2/identity-and-access-manager/issues
             variant: primary
-            external: true
-          - label: Ask the community
-            href: https://github.com/thunder-id/thunderid/discussions
-            variant: secondary
             external: true
       - title: Something wrong in flutter_appauth?
         body: >-

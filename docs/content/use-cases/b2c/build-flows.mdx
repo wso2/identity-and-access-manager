@@ -421,7 +421,7 @@ sequenceDiagram
   autonumber
   actor C as Customer
   participant App as Wayfinder
-  participant TID as ThunderID
+  participant TID as Choreo Identity and Access Manager
   C->>App: Clicks Sign out
   App->>App: Clears its own record of the customer
   App->>TID: Sends the browser to the sign-out endpoint

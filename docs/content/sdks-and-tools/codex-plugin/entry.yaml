@@ -69,12 +69,12 @@ sections:
   rows:
   - cells:
     - thunderid-install
-    - Install and start the ThunderID server
+    - Install and start the Choreo Identity and Access Manager server
     - New projects, initial setup
   - cells:
     - thunderid-try-consumer
     - Launch the Wayfinder B2C consumer login demo
-    - Try ThunderID, see a sample app
+    - Try Choreo Identity and Access Manager, see a sample app
   - cells:
     - thunderid-try-agentid
     - Launch the AgentID AI agent authentication demo
@@ -109,11 +109,11 @@ sections:
     - Vanilla JavaScript apps
   - cells:
     - thunderid-integrate-ios
-    - ThunderID iOS SDK
+    - Choreo Identity and Access Manager iOS SDK
     - iOS (SwiftUI) apps
   - cells:
     - thunderid-integrate-android
-    - ThunderID Android SDK
+    - Choreo Identity and Access Manager Android SDK
     - Android (Compose) apps
   - cells:
     - thunderid-integrate-flutter

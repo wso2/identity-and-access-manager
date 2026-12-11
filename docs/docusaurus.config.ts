@@ -67,7 +67,7 @@ const docsRehypePlugins: DocsOptions['rehypePlugins'] = [
     rehypeProductName,
     {
       productName: productConfig.project.name,
-      productSlug: productConfig.project.name.toLowerCase(),
+      productSlug: productConfig.project.slug,
       replacements: {
         '{{ConsoleUrl}}': productConfig.local.consoleUrl,
         '{{WayFinderSampleUrl}}': productConfig.local.samples.wayfinderUrl,
@@ -111,7 +111,7 @@ const config: Config = {
       result.frontMatter = replaceProductNameInObject(
         result.frontMatter,
         productConfig.project.name,
-        productConfig.project.name.toLowerCase(),
+        productConfig.project.slug,
       ) as Record<string, unknown>;
       return result;
     },
@@ -150,51 +150,20 @@ const config: Config = {
       // only defines variables for "dark"/"light".
       innerHTML: `(function(){try{var t=new URLSearchParams(window.location.search).get("docusaurus-theme")||window.localStorage.getItem("theme");var dark=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-color-scheme",dark?"dark":"light");}catch(e){}})();`,
     },
+    // favicon.svg switches the black mark to white under prefers-color-scheme: dark.
+    // Browsers that ignore SVG favicons fall back to favicon.ico. `sizes` on the .ico
+    // link is what makes Chrome prefer the SVG.
     {
       tagName: 'link',
-      attributes: {
-        rel: 'icon',
-        href: '/assets/images/logo-mini.svg',
-        media: '(prefers-color-scheme: light)',
-        type: 'image/svg+xml',
-      },
+      attributes: {rel: 'icon', href: `${baseUrl}favicon.ico`, sizes: '32x32'},
     },
     {
       tagName: 'link',
-      attributes: {
-        rel: 'icon',
-        href: '/assets/images/logo-mini-inverted.svg',
-        media: '(prefers-color-scheme: dark)',
-        type: 'image/svg+xml',
-      },
-    },
-    {
-      tagName: 'script',
-      attributes: {},
-      innerHTML: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','GTM-PTKWJGJL');`,
-    },
-    {
-      tagName: 'script',
-      attributes: {
-        src: 'https://cookie-cdn.cookiepro.com/scripttemplates/otSDKStub.js',
-        type: 'text/javascript',
-        charset: 'UTF-8',
-        'data-domain-script': '019e40cb-79a0-7395-aa5d-5d887b4b8d2d',
-      },
-    },
-    {
-      tagName: 'script',
-      attributes: {type: 'text/javascript'},
-      innerHTML: 'function OptanonWrapper() { }',
+      attributes: {rel: 'icon', href: `${baseUrl}favicon.svg`, type: 'image/svg+xml'},
     },
   ],
 
   plugins: [
-    '@docsearch/docusaurus-adapter',
     webpackPlugin,
     personaPlugin,
     ecosystemPlugin,
@@ -247,10 +216,10 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         ],
 
         // The lastVersion is served at the bare /docs/ root. Redirect its versioned
-        // URL (/docs/v1.1.x/) to the root path, so links written against the version
-        // prefix keep working. GitHub Pages can't do server 301s, so these are
+        // URL (/docs/choreo-iam-stsrelease-8.0-2026.12.x/) to the root path, so links written against the
+        // version prefix keep working. GitHub Pages can't do server 301s, so these are
         // generated as static client-side redirect stubs. The current/"Next" docs
-        // (/docs/next/) and older versions (/docs/v1.0.x/) keep their own paths.
+        // (/docs/next/) keep their own path.
         createRedirects(existingPath: string): string[] | undefined {
           const from: string[] = [];
 
@@ -262,36 +231,18 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             from.push(existingPath.replace('/sdks-and-tools/', '/sdks/'));
           }
 
-          if (
-            existingPath.startsWith('/docs/') &&
-            !existingPath.startsWith('/docs/next/') &&
-            !existingPath.startsWith('/docs/v1.0.x/')
-          ) {
-            from.push(existingPath.replace('/docs/', '/docs/v1.1.x/'));
+          if (existingPath.startsWith('/docs/') && !existingPath.startsWith('/docs/next/')) {
+            from.push(existingPath.replace('/docs/', '/docs/choreo-iam-stsrelease-8.0-2026.12.x/'));
             // Chain both moves, so a link written against the old path *and*
             // the version prefix still lands.
             if (existingPath.includes('/sdks-and-tools/')) {
-              from.push(existingPath.replace('/docs/', '/docs/v1.1.x/').replace('/sdks-and-tools/', '/sdks/'));
+              from.push(existingPath.replace('/docs/', '/docs/choreo-iam-stsrelease-8.0-2026.12.x/').replace('/sdks-and-tools/', '/sdks/'));
             }
           }
 
           return from.length > 0 ? from : undefined;
         },
       },
-    ],
-    // Community docs are a separate, unversioned plugin instance. They describe how to
-    // contribute to the project as it stands today, so they are not snapshotted per
-    // release and are served from /community/ instead of /docs/<version>/community/.
-    [
-      '@docusaurus/plugin-content-docs',
-      {
-        id: 'community',
-        path: 'community',
-        routeBasePath: 'community',
-        sidebarPath: './sidebarsCommunity.ts',
-        editUrl: productConfig.project.source.github.editUrls.content,
-        rehypePlugins: docsRehypePlugins,
-      } satisfies DocsOptions,
     ],
   ],
 
@@ -305,7 +256,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           // Edit URL for the "edit this page" feature.
           editUrl: productConfig.project.source.github.editUrls.content,
           // Versioning.
-          lastVersion: 'v1.1.x',
+          lastVersion: 'stsrelease-8.0-2026.12.x',
           versions: {
             current: {
               label: 'Next',
@@ -315,34 +266,21 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
               // No "Version: Next" pill at the top of every doc page.
               badge: false,
             },
-            'v1.1.x': {
-              label: 'v1.1.x',
+            // Docusaurus caps version names at 32 characters, so the version is named
+            // stsrelease-8.0-2026.12.x and labelled with its full release name.
+            'stsrelease-8.0-2026.12.x': {
+              label: 'choreo-iam-stsrelease-8.0-2026.12.x',
               // No `path` override, so as the lastVersion it is served at the bare doc
-              // root (/docs) as the latest release. The version tracks the 1.1 minor
-              // line (1.1.0, 1.1.1, ...), so patch releases reuse these docs. The
-              // current/"Next" docs stay at /docs/next as a preview.
-              // Current stable release: not archived, so no "unmaintained" banner.
-              banner: 'none',
-              // No "Version: v1.1.x" pill at the top of every doc page.
-              badge: false,
-            },
-            'v1.0.x': {
-              label: 'v1.0.x',
-              // Served at /docs/v1.0.x. The 1.0 minor line still receives patch
-              // releases, so no "unmaintained" banner.
+              // root (/docs) as the latest release. The current/"Next" docs stay at
+              // /docs/next as a preview.
               banner: 'none',
               badge: false,
             },
           },
           rehypePlugins: docsRehypePlugins,
         },
-        blog: {
-          path: 'blog',
-          routeBasePath: 'blog',
-          showReadingTime: true,
-          blogSidebarTitle: 'All posts',
-          blogSidebarCount: 'ALL',
-        },
+        // Only the docs are hosted: no blog.
+        blog: false,
         theme: {
           customCss: './src/css/custom.css',
         },
@@ -351,7 +289,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   ],
 
   themeConfig: {
-    image: 'assets/images/og-image.png',
     colorMode: {
       respectPrefersColorScheme: true,
     },
@@ -388,14 +325,16 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       },
     },
     navbar: {
-      title: '',
+      // The logo is the icon-only mark, so the product name renders as text beside it.
+      // i18n/en-US/docusaurus-theme-classic/navbar.json overrides this value; keep both in step.
+      title: productConfig.project.name,
       logo: {
         href: '/',
-        src: '/assets/images/logo.svg',
-        srcDark: '/assets/images/logo-inverted.svg',
+        src: '/assets/images/logo-mini.svg',
+        srcDark: '/assets/images/logo-mini-inverted.svg',
         alt: `${productConfig.project.name} Logo`,
         height: '40',
-        width: '150',
+        width: '40',
       },
       items: [
         {
@@ -416,32 +355,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           position: 'right',
           label: 'SDKs & Tools',
         },
-        {
-          to: '/blog',
-          label: 'Blog',
-          position: 'right',
-        },
-        {
-          label: 'Releases',
-          to: productConfig.project.source.github.releasesUrl,
-          position: 'right',
-        },
-        {
-          type: 'docSidebar',
-          sidebarId: 'communitySidebar',
-          docsPluginId: 'community',
-          position: 'right',
-          label: 'Community',
-        },
-        {
-          to: '/events',
-          label: 'Events',
-          position: 'right',
-        },
-        {
-          type: 'custom-GitHubStarButton',
-          position: 'right',
-        },
         ...(productConfig.documentation.versioning.enabled
           ? [
               {
@@ -460,17 +373,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     prism: {
       theme: prismThemes.nightOwlLight,
       darkTheme: prismThemes.nightOwl,
-    },
-    docsearch: {
-      appId: 'PML8PAKD9O',
-      apiKey: '04e88f06bc04c51b7f246d180438cf25',
-      indexName: 'thunderid-docs-prod',
-      askAi: {
-        assistantId: "3e6fb420-3ffa-4b8b-9f59-5d8fc76a6236",
-        indexName: "thunderid-llm-md",
-        sidePanel: true,
-        agentStudio: true,
-      }
     },
   } satisfies Preset.ThemeConfig,
 

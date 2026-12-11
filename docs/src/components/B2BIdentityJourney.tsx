@@ -316,7 +316,7 @@ export function B2BSaaSIdentityJourneyTimeline() {
               <strong>Scenario:</strong> {step.scenario}
             </p>
             <p>
-              <strong>What ThunderID Handles:</strong> {step.thunder}
+              <strong>What Choreo Identity and Access Manager Handles:</strong> {step.thunder}
             </p>
             <div className="uc-b2b-journey__flow" role="list" aria-label={`${step.title} flow`}>
               {step.flow.map((flowNode, flowIndex) => (

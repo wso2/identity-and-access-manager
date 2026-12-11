@@ -15,7 +15,9 @@
 // under the License.
 
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import SvgLabelLines from './SvgLabelLines';
 import type {DocusaurusProductConfig} from '@site/docusaurus.product.config';
+import {labelOffsetBelow} from '@site/src/utils/svgLabel';
 import './WayfinderDiagrams.css';
 
 // Reusable person-silhouette icon. PersonIcon viewBox is 56x56; the
@@ -306,7 +308,7 @@ export function WayfinderArchitecture() {
         viewBox="0 0 960 560"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Wayfinder app, server, and ThunderID integration"
+        aria-label="Wayfinder app, server, and Choreo Identity and Access Manager integration"
       >
         <defs>
           <marker
@@ -344,7 +346,7 @@ export function WayfinderArchitecture() {
           <text x="170" y="28" textAnchor="middle" className="uc-b2c-wayfinder-arch__app-title">Wayfinder Web</text>
           <text x="170" y="50" textAnchor="middle" className="uc-b2c-wayfinder-arch__sub">Where consumers sign in and book</text>
           <line x1="16" y1="62" x2="324" y2="62" className="uc-b2c-wayfinder-arch__divider" />
-          <text x="170" y="80" textAnchor="middle" className="uc-b2c-wayfinder-arch__box-desc">Delegates auth to ThunderID;</text>
+          <text x="170" y="80" textAnchor="middle" className="uc-b2c-wayfinder-arch__box-desc">Delegates auth to Choreo Identity and Access Manager;</text>
           <text x="170" y="97" textAnchor="middle" className="uc-b2c-wayfinder-arch__box-desc">carries tokens to the API</text>
         </g>
 
@@ -358,7 +360,7 @@ export function WayfinderArchitecture() {
         {/* ThunderID — right column */}
         <g className="uc-b2c-wayfinder-arch__idp" transform="translate(540,162)">
           <rect width="320" height="115" rx="12" />
-<text x="160" y="28" textAnchor="middle" className="uc-b2c-wayfinder-arch__idp-title">ThunderID</text>
+<text x="160" y="28" textAnchor="middle" className="uc-b2c-wayfinder-arch__idp-title">Choreo Identity and Access Manager</text>
           <text x="160" y="50" textAnchor="middle" className="uc-b2c-wayfinder-arch__sub">Identity provider</text>
           <line x1="16" y1="62" x2="304" y2="62" className="uc-b2c-wayfinder-arch__divider" />
           <text x="160" y="92" textAnchor="middle" className="uc-b2c-wayfinder-arch__box-desc">Signs users in and issues tokens</text>
@@ -466,7 +468,7 @@ function VcFlowPanel({
       {/* ThunderID node (right, inside boundary) */}
       <g className="uc-b2c-wayfinder-arch__idp" transform="translate(552,46)">
         <rect width="278" height="92" rx="12" />
-        <text x="139" y="40" textAnchor="middle" className="uc-b2c-wayfinder-arch__idp-title">ThunderID</text>
+        <SvgLabelLines label="Choreo Identity and Access Manager" x={139} y={40} lineHeight={20} grow="up" textAnchor="middle" className="uc-b2c-wayfinder-arch__idp-title" />
         <text x="139" y="60" textAnchor="middle" className="uc-b2c-wayfinder-arch__sub">{idpSub}</text>
       </g>
 
@@ -510,7 +512,7 @@ export function WayfinderVcArchitecture() {
         viewBox="0 0 960 540"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Sky Pass issuance and verification architecture — ThunderID powers the Issuer and Verifier roles, with John's wallet as the Holder"
+        aria-label="Sky Pass issuance and verification architecture — Choreo Identity and Access Manager powers the Issuer and Verifier roles, with John's wallet as the Holder"
       >
         <defs>
           <marker
@@ -684,6 +686,9 @@ export function WayfinderAgentOrganization() {
  * the sample — user, M2M, and OBO.
  */
 export function WayfinderAgentArchitecture() {
+  // The identity box title starts at y=40, level with the neighbouring box titles;
+  // everything under it moves down by however much the wrapped name adds.
+  const agentIdpShift = labelOffsetBelow('Choreo Identity and Access Manager', 22, 'down') - 6;
   return (
     <div className="uc-agent-wayfinder-arch">
       <svg
@@ -691,7 +696,7 @@ export function WayfinderAgentArchitecture() {
         viewBox="0 0 960 620"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Wayfinder web app, chat agent, booking server, and ThunderID"
+        aria-label="Wayfinder web app, chat agent, booking server, and Choreo Identity and Access Manager"
       >
         <defs>
           <marker
@@ -757,17 +762,15 @@ export function WayfinderAgentArchitecture() {
         {/* ThunderID — right column, full app-stack height */}
         <g className="uc-agent-wayfinder-arch__idp" transform="translate(700,170)">
           <rect width="220" height="370" rx="12" />
-          <text x="110" y="46" textAnchor="middle" className="uc-agent-wayfinder-arch__idp-title">
-            ThunderID
-          </text>
-          <text x="110" y="72" textAnchor="middle" className="uc-agent-wayfinder-arch__sub">
+          <SvgLabelLines label="Choreo Identity and Access Manager" x={110} y={40} lineHeight={22} grow="down" textAnchor="middle" className="uc-agent-wayfinder-arch__idp-title" />
+          <text x="110" y={72 + agentIdpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__sub">
             Identity Authority
           </text>
-          <line x1="30" y1="92" x2="190" y2="92" className="uc-agent-wayfinder-arch__divider" />
-          <text x="110" y="124" textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
+          <line x1="30" y1={92 + agentIdpShift} x2="190" y2={92 + agentIdpShift} className="uc-agent-wayfinder-arch__divider" />
+          <text x="110" y={124 + agentIdpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
             Manages identities
           </text>
-          <text x="110" y="148" textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
+          <text x="110" y={148 + agentIdpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
             and issues tokens
           </text>
         </g>
@@ -937,6 +940,8 @@ export function WayfinderMcpArchitecture() {
   const {siteConfig} = useDocusaurusContext();
   const productName =
     (siteConfig.customFields?.product as DocusaurusProductConfig | undefined)?.project.name ?? siteConfig.title;
+  // See WayfinderAgentArchitecture: title level with its neighbours, the rest moved down.
+  const mcpIdpShift = labelOffsetBelow(productName, 22, 'down') - 6;
   return (
     <div className="uc-agent-wayfinder-arch">
       <svg
@@ -1002,17 +1007,15 @@ export function WayfinderMcpArchitecture() {
         {/* ThunderID — right column, full height of the middle stack */}
         <g className="uc-agent-wayfinder-arch__idp" transform="translate(700,170)">
           <rect width="220" height="370" rx="12" />
-          <text x="110" y="46" textAnchor="middle" className="uc-agent-wayfinder-arch__idp-title">
-            {productName}
-          </text>
-          <text x="110" y="72" textAnchor="middle" className="uc-agent-wayfinder-arch__sub">
+          <SvgLabelLines label={productName} x={110} y={40} lineHeight={22} grow="down" textAnchor="middle" className="uc-agent-wayfinder-arch__idp-title" />
+          <text x="110" y={72 + mcpIdpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__sub">
             Identity Authority
           </text>
-          <line x1="30" y1="92" x2="190" y2="92" className="uc-agent-wayfinder-arch__divider" />
-          <text x="110" y="124" textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
+          <line x1="30" y1={92 + mcpIdpShift} x2="190" y2={92 + mcpIdpShift} className="uc-agent-wayfinder-arch__divider" />
+          <text x="110" y={124 + mcpIdpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
             Manages identities
           </text>
-          <text x="110" y="148" textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
+          <text x="110" y={148 + mcpIdpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
             and issues tokens
           </text>
         </g>

@@ -1,0 +1,44 @@
+---
+title: Identity Assertion Authorization Grant (ID-JAG)
+docType: reference
+sidebar_position: 6
+description: How {{ProductName}} issues and accepts Identity Assertion JWT Authorization Grants for cross-domain identity chaining.
+---
+
+# Identity Assertion Authorization Grant (ID-JAG)
+
+The **Identity Assertion Authorization Grant (ID-JAG)**, defined by the IETF draft [`draft-ietf-oauth-identity-assertion-authz-grant`](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/), is a JWT that carries a user's identity from an identity provider to another authorization server, so the second server can issue an access token without its own sign-in step. When used with the Model Context Protocol, this pattern is called **Enterprise-Managed Authorization (EMA)**; see the [EMA extension](https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization) and [Enterprise-Managed Authorization for MCP](../../../../use-cases/ai-agents/mcp-authorization/enterprise-managed-authorization).
+
+## Two Roles
+
+<ProductName /> plays both roles in the ID-JAG exchange, and both applications and agents can take part in either one.
+
+**<ProductName /> issues ID-JAGs** for your applications and agents to present to an external authorization server:
+
+```mermaid
+flowchart LR
+  A[Application or agent] -->|Token exchange| T1[Choreo Identity and Access Manager]
+  T1 -->|ID-JAG| E[External authorization server]
+```
+
+**<ProductName /> accepts ID-JAGs** minted by an external identity provider:
+
+```mermaid
+flowchart LR
+  I[External identity provider] -->|ID-JAG| C[Application or agent]
+  C -->|jwt-bearer grant| T2[Choreo Identity and Access Manager]
+```
+
+- To issue ID-JAGs from your own applications or agents, see [Issue Identity Assertions](./issue-identity-assertions).
+- To accept ID-JAGs from an external identity provider, for an application or an agent, see [Accept Identity Assertions](./accept-identity-assertions).
+
+## Notes
+
+Setting `oauth.id_jag.issuance.enabled` or `oauth.id_jag.acceptance.enabled` to `false` turns that role off for the whole deployment, whatever the application or trusted issuer settings say. Both are on by default. The well-known documents list `urn:ietf:params:oauth:grant-type:token-exchange` in `grant_types_supported` while `oauth.allowed_grant_types` allows it. They list `urn:ietf:params:oauth:grant-type:jwt-bearer`, and with it the ID-JAG grant profile `urn:ietf:params:oauth:grant-profile:id-jag` in `authorization_grant_profiles_supported`, while it is allowed and acceptance is on. Configuration, including trusted issuers and allowed audiences, is exchanged out of band. Scope semantics differ per leg: issuance passes the requested scope through verbatim, while acceptance intersects it with the assertion's own scope and grants permission scopes only through the trusted issuer's Authorization Mapping. Neither leg issues a refresh token.
+
+## Related Guides
+
+- [Issue Identity Assertions](./issue-identity-assertions)
+- [Accept Identity Assertions](./accept-identity-assertions)
+- [Enterprise-Managed Authorization for MCP](../../../../use-cases/ai-agents/mcp-authorization/enterprise-managed-authorization)
+- [Token Exchange](../token-exchange)

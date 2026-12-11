@@ -1,0 +1,404 @@
+---
+displayed_sidebar: null
+title: ThunderIDClient
+docType: reference
+description: Core authentication client for the iOS SDK, with methods for sign-in, token refresh, and user data.
+---
+
+# `ThunderIDClient`
+
+`ThunderIDClient` is the core authentication client in the `ThunderID` package. It manages the full authentication lifecycle: initialization, sign-in (both app-native and redirect-based), session, token management, and user profile operations.
+
+When you use the `ThunderIDSwiftUI` package, a `ThunderIDClient` instance is created and managed automatically. You can access it via `ThunderIDState.client` from any view.
+
+## Usage
+
+```swift
+import ThunderID
+
+let client = ThunderIDClient()
+
+try await client.initialize(config: ThunderIDConfig(
+    baseUrl: "https://localhost:8090",
+    clientId: "<your-client-id>",
+    scopes: ["openid", "profile", "email"],
+    afterSignInUrl: "io.thunderid.b2c://callback",
+    afterSignOutUrl: "io.thunderid.b2c://logout"
+))
+```
+
+:::note
+When using `ThunderIDSwiftUI`, you do not need to create a `ThunderIDClient` directly. Apply `.thunderIDProvider(config:)` to your root view and access the client through `@EnvironmentObject var state: ThunderIDState`.
+:::
+
+## Initialization
+
+### `initialize(config:storage:)`
+
+Initializes the SDK. You must call this before calling any other method.
+
+```swift
+func initialize(config: ThunderIDConfig, storage: StorageAdapter? = nil) async throws -> Bool
+```
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `config` | `ThunderIDConfig` | ✅ | SDK configuration. See [Configuration](../configuration). |
+| `storage` | `StorageAdapter?` | ❌ | Custom token storage backend. Defaults to `KeychainStorageAdapter`. |
+
+**Returns:** `true` when initialization succeeds.
+
+**Throws:** `IAMError` with code `.alreadyInitialized` if the SDK is already initialized, or `.invalidConfiguration` if `baseUrl` is empty or does not use HTTPS.
+
+### `reInitialize(baseUrl:clientId:)`
+
+Updates the base URL or client ID and reinitializes the SDK without creating a new instance.
+
+```swift
+func reInitialize(baseUrl: String? = nil, clientId: String? = nil) async throws -> Bool
+```
+
+**Throws:** `IAMError` with code `.sdkNotInitialized` if `initialize()` has not been called first.
+
+### `getConfiguration()`
+
+Returns the current SDK configuration.
+
+```swift
+func getConfiguration() throws -> ThunderIDConfig
+```
+
+**Throws:** `IAMError` with code `.sdkNotInitialized` if the SDK has not been initialized.
+
+## App-Native Authentication
+
+These methods drive the Flow Execution API loop for embedded (in-app) sign-in without leaving your application.
+
+### `signIn(payload:request:sessionId:)`
+
+Submits a step in the sign-in flow. Call this in a loop: first with an empty payload to initiate the flow, then with user inputs and the action ID to advance each step until `flowStatus` is `.complete`.
+
+```swift
+func signIn(
+    payload: EmbeddedSignInPayload,
+    request: EmbeddedFlowRequestConfig,
+    sessionId: String? = nil
+) async throws -> EmbeddedFlowResponse
+```
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `payload` | `EmbeddedSignInPayload` | ✅ | Flow step payload. Set `flowId` to `nil` on the first call to initiate. |
+| `request` | `EmbeddedFlowRequestConfig` | ✅ | Flow configuration including the application ID and flow type. |
+| `sessionId` | `String?` | ❌ | Session identifier for multi-session support. |
+
+**Returns:** `EmbeddedFlowResponse` with `flowStatus` of `.promptOnly` (more steps needed), `.complete` (tokens issued), or `.error`.
+
+:::note
+The `SignIn` and `SignUp` SwiftUI components manage this loop for you. Use `signIn(payload:request:sessionId:)` directly only when building a fully custom sign-in UI.
+:::
+
+### `signUp(payload:request:)`
+
+Submits a step in the registration flow. Same loop pattern as `signIn`.
+
+```swift
+func signUp(
+    payload: EmbeddedSignInPayload? = nil,
+    request: EmbeddedFlowRequestConfig? = nil
+) async throws -> EmbeddedFlowResponse
+```
+
+## Redirect-Based Authentication
+
+These methods implement the OAuth 2.0 Authorization Code flow with PKCE for apps that redirect to a browser.
+
+### `buildSignInURL(options:)`
+
+Builds the OAuth 2.0 authorization URL to open in `ASWebAuthenticationSession` or `SFSafariViewController`.
+
+```swift
+func buildSignInURL(options: SignInOptions? = nil) throws -> URL
+```
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `options` | `SignInOptions?` | ❌ | Optional sign-in hints: `prompt`, `loginHint`, `fidp`. |
+
+**Returns:** The authorization URL with PKCE `code_challenge` and `code_challenge_method=S256` parameters.
+
+**Throws:** `IAMError` with code `.invalidConfiguration` if `clientId` is not set.
+
+### `handleRedirectCallback(url:)`
+
+Exchanges the authorization code from the callback URL for tokens and returns the signed-in user.
+
+```swift
+func handleRedirectCallback(url: URL) async throws -> User
+```
+
+**Throws:** `IAMError` with code `.invalidGrant` if the URL does not contain a valid authorization code, or if the PKCE verifier is missing (call `buildSignInURL` first).
+
+## Session
+
+### `isSignedIn(sessionId:)`
+
+Returns `true` if an access token is present in the token store.
+
+```swift
+func isSignedIn(sessionId: String? = nil) async throws -> Bool
+```
+
+### `signOut(options:sessionId:)`
+
+Revokes the refresh token, clears the local session, and returns the post-logout redirect URL.
+
+```swift
+func signOut(options: SignOutOptions? = nil, sessionId: String? = nil) async throws -> String
+```
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `options` | `SignOutOptions?` | ❌ | Optional: `idTokenHint` for server-side logout. |
+| `sessionId` | `String?` | ❌ | Session identifier for multi-session support. |
+
+**Returns:** The `afterSignOutUrl` from your configuration, or `"/"` if not set.
+
+### `clearSession(sessionId:)`
+
+Clears the local session without revoking the refresh token on the server.
+
+```swift
+func clearSession(sessionId: String? = nil)
+```
+
+### `isLoading()`
+
+Returns `true` while a sign-in or sign-out operation is in progress.
+
+```swift
+func isLoading() -> Bool
+```
+
+## Token Management
+
+### `getAccessToken(sessionId:)`
+
+Returns the current access token, automatically refreshing it if expired.
+
+```swift
+func getAccessToken(sessionId: String? = nil) async throws -> String
+```
+
+**Throws:** `IAMError` with code `.sessionExpired` if the refresh token is also expired.
+
+### `decodeJwtToken(_:)`
+
+Decodes a JWT string into any `Decodable` type.
+
+```swift
+func decodeJwtToken<R: Decodable>(_ token: String) throws -> R
+```
+
+**Throws:** `IAMError` with code `.invalidInput` if the token is not a valid JWT.
+
+Example: decode access token claims into a dictionary:
+
+```swift
+let claims: [String: AnyCodable] = try client.decodeJwtToken(accessToken)
+let sub = claims["sub"]?.value as? String
+```
+
+### `exchangeToken(config:sessionId:)`
+
+Performs an OAuth 2.0 token exchange (RFC 8693). Useful for Security Token Service (STS) scenarios.
+
+```swift
+func exchangeToken(
+    config: TokenExchangeRequestConfig,
+    sessionId: String? = nil
+) async throws -> TokenResponse
+```
+
+## User and Profile
+
+### `getUser(options:)`
+
+Returns the authenticated user. Reads claims from the access token JWT if available; otherwise calls `/oauth2/userinfo`.
+
+```swift
+func getUser(options: [String: Any]? = nil) async throws -> User
+```
+
+**Returns:** A `User` with `sub`, `username`, `email`, `displayName`, `profilePicture`, and raw `claims`.
+
+### `getUserProfile(options:)`
+
+Fetches the full user profile from `/scim2/Me`.
+
+```swift
+func getUserProfile(options: [String: Any]? = nil) async throws -> UserProfile
+```
+
+**Returns:** A `UserProfile` with `id` and a `claims` dictionary containing all SCIM attributes.
+
+### `updateUserProfile(payload:userId:)`
+
+Updates the user profile via `/scim2/Me` (or `/scim2/Users/<userId>` if `userId` is provided).
+
+```swift
+func updateUserProfile(payload: [String: Any], userId: String? = nil) async throws -> User
+```
+
+## Organization Units
+
+These methods list the organization units the signed-in user can access, read the unit the session belongs to, and move the session to another unit. For how organization units, switching, and the single sign-on (SSO) session fit together, see [Switch Organizations](../../../../use-cases/b2b/journeys/switch-organizations). The [`OrganizationUnitSwitcher`](../components/organization-unit-switcher) component calls these methods for you.
+
+### `getAccessibleOrganizationUnits(scope:limit:offset:)`
+
+Lists the organization units the signed-in user can access, from `GET /users/me/ous`, with the user's own access token.
+
+```swift
+func getAccessibleOrganizationUnits(
+    scope: AccessibleOrganizationUnitScope? = nil,
+    limit: Int? = nil,
+    offset: Int? = nil
+) async throws -> AccessibleOrganizationUnitList
+```
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `scope` | `AccessibleOrganizationUnitScope?` | ❌ | Narrows the list relative to the current unit. `.siblings` keeps the accessible units that share the parent of the current unit. Omit it to list every unit the user can access. |
+| `limit` | `Int?` | ❌ | The page size. |
+| `offset` | `Int?` | ❌ | The number of units to skip before the page starts. |
+
+**Returns:** An `AccessibleOrganizationUnitList`:
+
+| Property | Type | Description |
+| :--- | :--- | :--- |
+| `current` | `String` | The ID of the unit the list is relative to: the unit the session was issued for, or the user's own unit when the session names none. |
+| `organizationUnits` | `[AccessibleOrganizationUnit]` | The units on this page. Each has an `id`, a `handle`, a `name`, and an optional `logoUrl`. |
+| `totalResults` | `Int` | The total number of units across all pages. |
+| `startIndex` | `Int` | The position of the first unit on this page, starting at `1`. |
+| `count` | `Int` | The number of units on this page. |
+
+### `getCurrentOrganizationUnit()`
+
+Returns the organization unit the signed-in session was issued for, read from the `ouId`, `ouHandle`, and `ouName` claims. The SDK reads the ID token first, then the access token, which holds the assertion after an app-native sign-in. When sign-in runs on your backend (`endpoints.backend`), it reads the claims from the user in the backend's session.
+
+```swift
+func getCurrentOrganizationUnit() async throws -> CurrentOrganizationUnit?
+```
+
+**Returns:** A `CurrentOrganizationUnit` with an `id` and an optional `handle` and `name`, or `nil` when the session carries no `ouId` claim.
+
+:::warning
+The SDK reads these claims without verifying a signature. Use the result for display only, and never base an authorization decision on it.
+:::
+
+### `switchOrganizationUnit(_:options:)`
+
+Signs in again, bounded to another organization unit, and replaces the session with the new one. Where the user can sign in to that unit, <ProductName /> reuses its SSO session, so the user normally enters no credentials.
+
+```swift
+func switchOrganizationUnit(
+    _ ouId: String,
+    options: SwitchOrganizationUnitOptions = .init()
+) async throws -> OrganizationUnitSwitchResult
+```
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `ouId` | `String` | ✅ | The ID of the organization unit to switch to, such as `AccessibleOrganizationUnit.id`. Pass the ID, not the handle. |
+| `options` | `SwitchOrganizationUnitOptions` | ❌ | How the switch signs in: an `authorize` handler for a browser sign-in, and the application for an app-native sign-in. |
+
+`SwitchOrganizationUnitOptions` has the following fields:
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `authorize` | `((URL) async throws -> URL)?` | `nil` | Opens an authorization URL, typically in an `ASWebAuthenticationSession`, and returns the callback URL it comes back to. Redirect mode uses it when the switch cannot run without a browser. Sign-in on a backend uses it when the backend needs the user. |
+| `applicationId` | `String?` | `nil` | App-native mode: the application whose `AUTHENTICATION` flow starts. Defaults to `ThunderIDConfig.applicationId`. |
+
+**Returns:** An `OrganizationUnitSwitchResult`:
+
+| Case | Description |
+| :--- | :--- |
+| `.switched(User)` | The session now belongs to the unit. The SDK replaced the tokens and read the user again. |
+| `.signInRequired(EmbeddedFlowResponse)` | App-native mode only. The sign-in bounded to the unit needs the user. Continue the returned step with [`signIn(payload:request:sessionId:)`](#signinpayloadrequestsessionid). The session switches when the flow completes, and the previous session stays until then. |
+
+The SDK switches in the first of these ways that applies:
+
+1. **Sign-in on a backend.** When `endpoints.backend` is set, the SDK sends `POST {ouSwitch}?ouId=<id>` with `{"ouId": "<id>"}` as a JSON body, then reads the session again. No browser opens. `ouSwitch` is `endpoints.backend.ouSwitch`, and defaults to `/api/auth/switch`. When the backend answers with `interaction_required`, `login_required`, `consent_required`, `account_selection_required`, or a `401`, the SDK opens the unit-bounded sign-in through `authorize` instead, if you pass one. A `session_expired` answer refreshes the session once and retries.
+2. **Device secret.** When an earlier sign-in requested the `device_sso` scope, the SDK holds a device secret. With a `clientId` set, it exchanges the secret at `{baseUrl}/ou/{ouId}/oauth2/token`, with no browser. The SDK drops a secret the server refuses with `invalid_request` or `invalid_grant`. If the exchange fails for any reason other than an unavailable unit, the SDK moves on to the next way.
+3. **Redirect.** With a `clientId` set and an `authorize` handler, the SDK opens the unit's authorization URL, `{baseUrl}/ou/{ouId}/oauth2/authorize`, through `authorize`. It then redeems the code at the unit's token endpoint.
+4. **App-native.** Otherwise, the SDK starts the `AUTHENTICATION` flow with `ouId` and sends the SSO session handles it kept from earlier flow responses (`sessionData`). When the flow completes without the user, the result is `.switched`. When the flow needs the user, the result is `.signInRequired`.
+
+After a successful switch, the SDK keeps the device secret and the SSO session handles, so a later switch can use them again. A failed switch leaves the previous session as it was, except on a backend that answers `login_required` or `401`. That answer means the backend no longer holds a session, so the SDK treats the user as signed out.
+
+**Throws:**
+
+- `.organizationUnitUnavailable` when the unit does not exist or the application cannot be used from it. <ProductName /> answers both with `unauthorized_client`, so the SDK cannot tell them apart.
+- `.invalidInput` when `ouId` is empty.
+- `.invalidConfiguration` when no way to switch applies: no backend, no device secret, no `authorize` handler, and no `applicationId`. When a device secret exchange was tried and failed, the switch fails with that exchange's error instead.
+- `.authenticationFailed` when the backend refuses the switch and the SDK cannot sign in through `authorize`, or when the app-native flow fails.
+
+```swift
+do {
+    switch try await client.switchOrganizationUnit(unit.id) {
+    case .switched(let user):
+        print("Switched to \(unit.name) as \(user.displayName ?? "")")
+    case .signInRequired(let step):
+        // App-native mode: render the step and continue it with signIn(payload:request:sessionId:).
+        print("Sign in again to switch to \(unit.name): \(step.flowStatus)")
+    }
+} catch {
+    // The previous session is unchanged, unless a backend reported that its session ended.
+    print("Could not switch: \(error)")
+}
+```
+
+## Error Handling
+
+All throwing methods raise an `IAMError` on failure. Catch it to handle errors:
+
+```swift
+do {
+    let user = try await client.getUser()
+} catch let error as IAMError {
+    print("[\(error.code.rawValue)] \(error.message)")
+} catch {
+    print("Unexpected error: \(error)")
+}
+```
+
+### Error Codes
+
+| Code | Value | Description |
+| :--- | :--- | :--- |
+| `.sdkNotInitialized` | `SDK_NOT_INITIALIZED` | A method was called before `initialize()` |
+| `.alreadyInitialized` | `ALREADY_INITIALIZED` | `initialize()` was called more than once |
+| `.invalidConfiguration` | `INVALID_CONFIGURATION` | Missing or invalid configuration value |
+| `.invalidRedirectUri` | `INVALID_REDIRECT_URI` | The redirect URI is not registered |
+| `.authenticationFailed` | `AUTHENTICATION_FAILED` | Credentials are incorrect |
+| `.userAccountLocked` | `USER_ACCOUNT_LOCKED` | The user account is locked |
+| `.userAccountDisabled` | `USER_ACCOUNT_DISABLED` | The user account is disabled |
+| `.sessionExpired` | `SESSION_EXPIRED` | The session has expired and cannot be refreshed |
+| `.mfaRequired` | `MFA_REQUIRED` | Multi-factor authentication is required |
+| `.mfaFailed` | `MFA_FAILED` | Multi-factor authentication failed |
+| `.invalidGrant` | `INVALID_GRANT` | The authorization code or token is invalid |
+| `.consentRequired` | `CONSENT_REQUIRED` | User consent is required |
+| `.organizationUnitUnavailable` | `ORGANIZATION_UNIT_UNAVAILABLE` | The organization unit does not exist, or the application cannot be used from it |
+| `.userAlreadyExists` | `USER_ALREADY_EXISTS` | Registration failed because the user already exists |
+| `.invalidInput` | `INVALID_INPUT` | Input validation failed |
+| `.invitationCodeInvalid` | `INVITATION_CODE_INVALID` | The invitation code is not valid |
+| `.invitationCodeExpired` | `INVITATION_CODE_EXPIRED` | The invitation code has expired |
+| `.registrationDisabled` | `REGISTRATION_DISABLED` | Registration is disabled for this application |
+| `.recoveryFailed` | `RECOVERY_FAILED` | Password recovery failed |
+| `.confirmationCodeInvalid` | `CONFIRMATION_CODE_INVALID` | The confirmation code is not valid |
+| `.confirmationCodeExpired` | `CONFIRMATION_CODE_EXPIRED` | The confirmation code has expired |
+| `.networkError` | `NETWORK_ERROR` | A network request failed |
+| `.forbidden` | `FORBIDDEN` | The server returned HTTP 403 |
+| `.notFound` | `NOT_FOUND` | The server returned HTTP 404 |
+| `.requestTimeout` | `REQUEST_TIMEOUT` | The request timed out |
+| `.serverError` | `SERVER_ERROR` | The server returned an error response |
+| `.unknownError` | `UNKNOWN_ERROR` | An unexpected error occurred |

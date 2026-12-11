@@ -1,0 +1,1870 @@
+# SDKs & tools registry entry. Schema: docs/src/types/ecosystem.ts
+# Metadata for one entry. Its pages, when it has any, sit beside this file or
+# under another content tree; `docs:` below says where.
+id: react
+name: React
+icon: ReactLogo
+category: spa
+type: sdk
+origin: official
+status: ga
+package:
+  name: "@thunderid/react"
+  manager: npm
+  showDownloadCount: false
+description: Hooks and components to drop {{ProductName}} into a React + Vite app in minutes.
+docs:
+  overview: /docs/next/sdks-and-tools/react/overview
+  quickstart: /docs/next/getting-started/connect-your-application/react
+links:
+  github: https://github.com/thunder-id/javascript-sdks
+  package: https://www.npmjs.com/package/@thunderid/react
+  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-react
+# Offers the quickstart's released zip at the top of the page, from the samples repo releases.
+sample: quickstarts/quickstart-react
+apiReference:
+  source: typedoc
+
+hero:
+  description: >-
+    Hooks and components to drop {{ProductName}} into a React + Vite app in minutes. The provider restores an
+    existing session on mount, handles the redirect callback, and refreshes tokens in the background, so your
+    components only ever read state.
+  meta:
+    - icon: package
+      label: "@thunderid/react"
+      mono: true
+    - icon: licence
+      label: Apache 2.0 licence
+  ctas:
+    - label: API reference
+      href: "#api"
+      variant: primary
+    - label: Quickstart
+      href: /docs/next/getting-started/connect-your-application/react
+      variant: secondary
+    - label: Source
+      href: https://github.com/thunder-id/javascript-sdks
+      variant: secondary
+      external: true
+sections:
+  - type: api
+    id: api
+    title: API reference
+    intro: Every export is fully typed. The signatures and props below come from the package's own reference documentation,
+      so what is listed here is what the installed version ships.
+    kindTones:
+      hook: accent
+      context: purple
+      component: primary
+    exports:
+    - group: Hooks
+      kind: hook
+      name: useThunderID()
+      description: The `use{{ProductName}}` hook provides access to the {{ProductName}} authentication context in React
+        applications. It allows you to retrieve authentication state, user information, and other context values managed
+        by the `{{ProductName}}Provider`.
+      rowsLabel: Returns
+      rows:
+      - name: isSignedIn
+        type: boolean
+        description: Whether the user is currently signed in
+      - name: user
+        type: User \
+        description: The authenticated user object, or `null` if not signed in
+      - name: signIn
+        type: () => Promise
+        description: Initiates the sign-in flow
+      - name: signOut
+        type: () => Promise
+        description: Initiates the sign-out flow
+      - name: loading
+        type: boolean
+        description: Indicates if an authentication operation is in progress
+      - name: error
+        type: Error \
+        description: The last error encountered during authentication, if any
+      - name: currentOrganizationUnit
+        type: 'CurrentOrganizationUnit | null'
+        description: The organization unit the session was issued for, read from its `ouId`, `ouHandle`, and `ouName`
+          claims for display only, or `null`
+      - name: getCurrentOrganizationUnit
+        type: '() => Promise<CurrentOrganizationUnit | null>'
+        description: Reads the current organization unit from the session's claims
+      - name: switchOrganizationUnit
+        type: '(organizationUnitId: string, options?: SwitchOrganizationUnitOptions) => Promise<User | undefined>'
+        description: Signs in again bounded to another organization unit. A failed switch keeps the previous session,
+          unless a backend reports that its session has ended, and rejects with a code from `OrganizationUnitSwitchErrorCodes`
+      example: |-
+        import { useThunderID } from '@thunderid/react'
+
+        function MyComponent() {
+          const { isSignedIn, user, signIn, signOut } = useThunderID()
+
+          return (
+            <div>
+              {isSignedIn ? (
+                <>
+                  <p>Welcome, {user?.displayName}!</p>
+                  <button onClick={() => signOut()}>Sign Out</button>
+                </>
+              ) : (
+                <button onClick={() => signIn()}>Sign In</button>
+              )}
+            </div>
+          )
+        }
+
+        export default MyComponent
+    - group: Hooks
+      kind: hook
+      name: useFlowVariables()
+      description: >-
+        The `useFlowVariables` hook loads the variables a flow declares for an organization unit, the values the unit
+        has set, and what the unit may do with each variable. It also saves the unit's overrides. It is the data layer
+        behind `<FlowVariablesForm />`, for building the form with your own UI.
+      rowsLabel: Returns
+      rows:
+      - name: definitions
+        type: FlowVariableDefinition[]
+        description: The variables the flow declares for the organization unit
+      - name: overrides
+        type: FlowVariableValues
+        description: The values the unit has set. A variable it has not set is absent, and its default applies
+      - name: overlay
+        type: ResolvedOverlay | undefined
+        description: What the unit may do with each variable
+      - name: connections
+        type: ConnectionInstance[]
+        description: The connections a CONNECTION_SELECT variable can take
+      - name: isLoaded
+        type: boolean
+        description: Whether the variables, the unit's values, and its rules have all arrived
+      - name: isSaving
+        type: boolean
+        description: Whether a save is in flight
+      - name: error
+        type: Error | null
+        description: Why the variables could not be loaded
+      - name: save
+        type: "(values: FlowVariableValues) => Promise<FlowVariables | undefined>"
+        description: Replaces the unit's overrides. Never rejects, so read saveError to handle a failure
+      - name: saveError
+        type: Error | null
+        description: Why the last save failed
+      example: |-
+        import { useFlowVariables, BaseFlowVariables } from '@thunderid/react'
+
+        function FlowVariables({ flowId, ouId }) {
+          const { definitions, connections, overlay, overrides, isLoaded, isSaving, save, saveError, error } =
+            useFlowVariables({ flowId, ouId })
+
+          if (error) return <p>Could not load the variables.</p>
+          if (!isLoaded) return <p>Loading...</p>
+
+          return (
+            <BaseFlowVariables
+              variables={definitions}
+              connections={connections}
+              overlay={overlay}
+              initialValues={overrides}
+              isSubmitting={isSaving}
+              error={saveError?.message ?? null}
+              onSubmit={(values, changed) => save(changed)}
+            />
+          )
+        }
+    - group: Contexts
+      kind: context
+      name: <ThunderIDProvider />
+      description: The `ThunderIDProvider` is the root context provider component that configures `@thunderid/react`
+        and provides {{ProductName}} context to your entire React application. It must wrap your application to enable
+        authentication features.
+      rowsLabel: Props
+      rows:
+      - name: clientId
+        type: string
+        tag: required
+        description: Client ID of your application
+      - name: baseUrl
+        type: string
+        tag: optional
+        description: The base URL of the {{ProductName}} instance (e.g., `https://localhost:8090`). Required unless `endpoints.wellKnown`
+          names the provider's discovery document.
+      - name: clientSecret
+        type: string
+        tag: optional
+        description: Client secret of your application. Only required for confidential clients.
+      - name: scopes
+        type: string \
+        description: OpenID Connect Scopes to request during the sign-in. Defaults to `'openid profile internal_login'`
+          if not provided.
+      - name: storage
+        type: sessionStorage or localStorage \
+        description: Storage mechanism to use for session management. Defaults to `sessionStorage` if not provided.
+      - name: session
+        type: SessionConfig
+        tag: optional
+        description: Behaviour around the {{ProductName}} session. Set `session.silentSignIn.beforeRedirect` to `true`
+          to try a silent sign-in before `signIn()` redirects. The silent attempt is skipped when the sign-in options
+          set their own `prompt`. `session.silentSignIn.timeout` (milliseconds, default `10000`) bounds how long a silent
+          sign-in waits.
+      - name: afterSignInUrl
+        type: string
+        tag: optional
+        description: URL to redirect to after sign-in process is completed.
+      - name: afterSignUpUrl
+        type: string
+        tag: optional
+        description: URL to redirect to after sign-up process is completed.
+      - name: afterSignOutUrl
+        type: string
+        tag: optional
+        description: URL to redirect to after sign-out process is completed.
+      - name: tokenValidation
+        type: TokenValidation
+        tag: optional
+        description: Configuration for token validation.
+      - name: preferences
+        type: Preferences
+        tag: optional
+        description: Customization options for UI behavior, internationalization (i18n) and styling.
+      - name: idToken
+        type: IdTokenValidation
+        description: Configuration for ID token validation
+      - name: validateIssuer
+        type: boolean
+        description: Whether to validate the issuer
+      - name: clockTolerance
+        type: number
+        description: Allowed clock skew in seconds
+      - name: inheritFromBranding
+        type: boolean
+        description: Whether to inherit theme from {{ProductName}} organization/application branding
+      - name: mode
+        type: light \
+        description: Theme mode. `'system'` follows user's OS preference
+      - name: overrides
+        type: ThemeConfig
+        description: Custom theme overrides for colors, typography, spacing, etc.
+      - name: language
+        type: string
+        description: Language code for UI text (e.g., `'en-US'`, `'es-ES'`)
+      - name: fallbackLanguage
+        type: string
+        description: Fallback language when translations aren't available
+      - name: bundles
+        type: object
+        description: Custom translation bundles to override default text
+      example: |-
+        import { StrictMode } from 'react'
+        import { createRoot } from 'react-dom/client'
+        import './index.css'
+        import App from './App.jsx'
+        import { ThunderIDProvider } from '@thunderid/react'
+
+        createRoot(document.getElementById('root')).render(
+          <StrictMode>
+            <ThunderIDProvider
+              clientId="<your-app-client-id>"
+              baseUrl="https://localhost:8090"
+            >
+              <App />
+            </ThunderIDProvider>
+          </StrictMode>
+        )
+    - group: Components
+      kind: component
+      name: <ChangeCredential />
+      description: 'The `ChangeCredential` component renders a form that lets a signed-in user set a new value for one
+        of their own credentials. It collects only a new value and its confirmation, checks it against the applicable
+        rules as the user types, and posts the change to {{ProductName}}. It reads the rules it needs from the user
+        type schema already resolved by `ThunderIDProvider` (`GET /users/me/meta`), so it adds no network request beyond
+        the write itself. Every default label, placeholder, and message is built from the credential attribute''s own
+        `displayName` in that schema, so it always matches whatever an admin named it there. By default it manages the
+        `password` credential. To manage a different one, for example a PIN declared on the user type schema, set `attribute`;
+        render the component once per credential to let a user manage more than one. :::note `ChangeCredential` collects
+        only a new value and its confirmation, not the account''s existing value. The self-service credential write
+        path does not verify the current value today, so asking for one would only teach the user a false sense of security.
+        Once server-side current-value verification ships, that field returns without a breaking change to this component''s
+        public props. :::'
+      rowsLabel: Props
+      rows:
+      - name: attribute
+        type: string
+        tag: optional
+        description: 'The credential attribute this instance manages, any attribute the user type schema declares `credential:
+          true` for. Defaults to `''password''`.'
+      - name: cardLayout
+        type: boolean
+        tag: optional
+        description: Whether to wrap the form in a bordered card. Defaults to `false`.
+      - name: className
+        type: string
+        tag: optional
+        description: Additional CSS class names.
+      - name: onSuccess
+        type: () => void
+        tag: optional
+        description: Called after the credential has been changed successfully.
+      - name: policy
+        type: PasswordPolicy
+        tag: optional
+        description: The rules the new value must satisfy. Defaults to the applicable rules from the user type schema.
+      - name: preferences
+        type: Preferences
+        tag: optional
+        description: Component-level preference overrides, including i18n.
+      - name: showRequirements
+        type: boolean
+        tag: optional
+        description: Whether to render the live requirement checklist. Defaults to `true`.
+      - name: title
+        type: string
+        tag: optional
+        description: Overrides the default `"Change {credential}"` heading. Pass an empty string to omit the heading
+          entirely. Defaults to a translated, schema-derived heading.
+      example: |-
+        import { ChangeCredential } from '@thunderid/react'
+
+        function AccountPage() {
+          return (
+            <div>
+              <h2>Security</h2>
+              <ChangeCredential />
+            </div>
+          )
+        }
+
+        export default AccountPage
+    - group: Components
+      kind: component
+      name: <Loading />
+      description: The `Loading` component renders its children while the authentication state is being determined.
+        It checks the current authentication state and displays a loading indicator or custom content during the initial
+        authentication check. Once authentication is complete, it renders optional `fallback` content or nothing by
+        default. This makes it ideal for providing user feedback during the initial app load or authentication verification.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: ReactNode
+        tag: required
+        description: Content to render during authentication loading
+      - name: fallback
+        type: ReactNode
+        tag: optional
+        description: Content to render once authentication is determined
+      example: |-
+        import { Loading } from '@thunderid/react'
+
+        function App() {
+          return (
+            <Loading>
+              <div>Checking authentication...</div>
+            </Loading>
+          )
+        }
+
+        export default App
+    - group: Components
+      kind: component
+      name: <OrganizationUnitSwitcher />
+      description: The `OrganizationUnitSwitcher` component shows the organization unit the session is in, in a field
+        that opens a menu of the units the signed-in user can access (`GET /users/me/ous`). Picking a unit calls `switchOrganizationUnit`,
+        which signs in again bounded to that unit. A failed switch keeps the session, unless a backend reports that its session
+        has ended, and shows a translated message under the field. `BaseOrganizationUnitSwitcher` is the presentational picker it renders.
+      rowsLabel: Props
+      rows:
+      - name: scope
+        type: AccessibleOrganizationUnitScope
+        tag: optional
+        description: '`''siblings''` lists the accessible units that share the parent of the current unit. Omit it to list every
+          accessible unit.'
+      - name: limit
+        type: number
+        tag: optional
+        description: The page size. Defaults to `10`.
+      - name: onSwitch
+        type: '(unit: AccessibleOrganizationUnit, user: User) => void'
+        tag: optional
+        description: Called with the unit and the refreshed user after a switch that completes in place. A switch that
+          leaves the page completes on the callback instead.
+      - name: onSelect
+        type: '(unit: AccessibleOrganizationUnit) => void'
+        tag: optional
+        description: 'Takes over a pick: called with the unit instead of switching.'
+      - name: onError
+        type: '(error: unknown) => void'
+        tag: optional
+        description: Called with the SDK error when a switch or a load fails. The component shows its message either
+          way.
+      - name: switchOptions
+        type: SwitchOrganizationUnitOptions
+        tag: optional
+        description: 'Options passed to `switchOrganizationUnit`, such as `{ redirect: false }`.'
+      - name: title
+        type: string
+        tag: optional
+        description: Overrides the small label above the current unit. Pass an empty string to omit it.
+      - name: className
+        type: string
+        tag: optional
+        description: Additional CSS class names.
+      - name: preferences
+        type: Preferences
+        tag: optional
+        description: Component-level preference overrides, including i18n.
+      - name: children
+        type: '(props: OrganizationUnitSwitcherRenderProps) => ReactNode'
+        tag: optional
+        description: Render function that replaces the built-in UI.
+      example: |-
+        import { OrganizationUnitSwitcher, SignedIn } from '@thunderid/react'
+
+        function Header() {
+          return (
+            <header>
+              <SignedIn>
+                <OrganizationUnitSwitcher scope="siblings" />
+              </SignedIn>
+            </header>
+          )
+        }
+
+        export default Header
+    - group: Components
+      kind: component
+      name: <SignInButton />
+      description: The `SignInButton` component initiates the sign-in flow when clicked. It automatically handles loading
+        state, error handling, and supports custom UI via render props or direct children. You can customize its behavior
+        and appearance using the `preferences` prop, including i18n overrides.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: ReactNode or function
+        tag: optional
+        description: Render prop function or ReactNode for button content
+      - name: preferences
+        type: Preferences
+        tag: optional
+        description: Customization options for i18n, theming, etc.
+      - name: onClick
+        type: function
+        tag: optional
+        description: Callback after sign-in is triggered
+      example: |-
+        import { SignInButton } from '@thunderid/react'
+
+        function App() {
+          return <SignInButton />
+        }
+
+        export default App
+    - group: Components
+      kind: component
+      name: <SignOutButton />
+      description: The `SignOutButton` component signs out the current user, clears their session, and revokes authentication
+        tokens when clicked. It automatically handles loading state, error handling, and supports custom UI via render
+        props or direct children. You can customize its behavior and appearance using the `preferences` prop, including
+        i18n overrides.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: ReactNode or function
+        tag: optional
+        description: Render prop function or ReactNode for button content
+      - name: preferences
+        type: Preferences
+        tag: optional
+        description: Customization options for i18n, theming, etc.
+      - name: onClick
+        type: function
+        tag: optional
+        description: Callback after sign-out is triggered
+      - name: redirectUrl
+        type: string
+        tag: optional
+        description: URL to redirect to after sign-out
+      example: |-
+        import { SignOutButton } from '@thunderid/react'
+
+        function App() {
+          return <SignOutButton />
+        }
+
+        export default App
+    - group: Components
+      kind: component
+      name: <SignUpButton />
+      description: The `SignUpButton` component triggers the sign-up (registration) flow when clicked. It automatically
+        handles loading state, error handling, and supports custom UI via render props or direct children. You can customize
+        its behavior and appearance using the `preferences` prop, including i18n overrides.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: ReactNode or function
+        tag: optional
+        description: Render prop function or ReactNode for button content
+      - name: preferences
+        type: Preferences
+        tag: optional
+        description: Customization options for i18n, theming, etc.
+      - name: onClick
+        type: function
+        tag: optional
+        description: Callback after sign-up is triggered
+      - name: redirectUrl
+        type: string
+        tag: optional
+        description: URL to redirect to after sign-up
+      - name: mode
+        type: '''redirect'' \'
+        description: Sign-up mode
+      - name: className
+        type: string
+        tag: optional
+        description: CSS class name
+      - name: style
+        type: CSSProperties
+        tag: optional
+        description: Inline styles
+      - name: disabled
+        type: boolean
+        tag: optional
+        description: Disable the button
+      example: |-
+        import { SignUpButton } from '@thunderid/react'
+
+        function LandingPage() {
+          return <SignUpButton />
+        }
+
+        export default LandingPage
+    - group: Components
+      kind: component
+      name: <SignedIn />
+      description: The `SignedIn` component conditionally renders its children only when the user is authenticated with
+        {{ProductName}}. It checks the current authentication state and displays protected UI content for signed-in
+        users, while rendering optional `fallback` content (or nothing by default) when the user is not authenticated.
+        This makes it ideal for guarding routes or UI sections that require authentication.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: ReactNode
+        tag: required
+        description: Content to render when the user is signed in
+      - name: fallback
+        type: ReactNode
+        tag: optional
+        description: Content to render when not signed in
+      example: |-
+        import { SignedIn } from '@thunderid/react'
+
+        function App() {
+          return (
+            <SignedIn>
+              <p>Welcome! You are signed in.</p>
+            </SignedIn>
+          )
+        }
+
+        export default App
+    - group: Components
+      kind: component
+      name: <SignedOut />
+      description: The `SignedOut` component conditionally renders its children only when the user is not authenticated
+        with {{ProductName}}. It checks the current authentication state and displays content for unauthenticated users,
+        while rendering optional `fallback` content (or nothing by default) when the user is authenticated. This makes
+        it ideal for showing sign-in prompts, public landing pages, or content that should only be visible to guests.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: ReactNode
+        tag: required
+        description: Content to render when the user is signed out
+      - name: fallback
+        type: ReactNode
+        tag: optional
+        description: Content to render when signed in
+      example: |-
+        import { SignedOut, SignInButton } from '@thunderid/react'
+
+        function App() {
+          return (
+            <SignedOut>
+              <div>
+                <h1>Welcome!</h1>
+                <SignInButton />
+              </div>
+            </SignedOut>
+          )
+        }
+
+        export default App
+    - group: Components
+      kind: component
+      name: <User />
+      description: The `User` component is a declarative way to access the authenticated user object from the {{ProductName}}
+        authentication context. It uses render props to expose the user data, making it easy to display user information
+        or conditionally render UI based on authentication state.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: '(user: User \'
+        description: Render prop function that receives the user object
+      - name: fallback
+        type: ReactNode
+        tag: optional
+        description: Content to render when no user is signed in
+      example: |-
+        import { User } from '@thunderid/react'
+
+        function App() {
+          return (
+            <User fallback={<p>Please sign in</p>}>
+              {(user) => (
+                <div>
+                  <h1>Welcome, {user?.displayName}!</h1>
+                  <p>Email: {user?.email}</p>
+                </div>
+              )}
+            </User>
+          )
+        }
+
+        export default App
+    - group: Components
+      kind: component
+      name: <UserDropdown />
+      description: The `UserDropdown` component renders a dropdown menu with user information and common actions like
+        viewing profile, settings, and signing out.
+      rowsLabel: Props
+      rows:
+      - name: children
+        type: ReactNode
+        tag: optional
+        description: Custom menu items (defaults to standard items)
+      - name: showAvatar
+        type: boolean
+        tag: optional
+        description: Show user avatar (defaults to `true`)
+      - name: showName
+        type: boolean
+        tag: optional
+        description: Show user name (defaults to `true`)
+      - name: showEmail
+        type: boolean
+        tag: optional
+        description: Show user email (defaults to `true`)
+      example: |-
+        import { UserDropdown } from '@thunderid/react'
+
+        function Header() {
+          return (
+            <header>
+              <UserDropdown />
+            </header>
+          )
+        }
+
+        export default Header
+    - group: Components
+      kind: component
+      name: <UserProfile />
+      description: The `UserProfile` component renders a complete user profile management interface where users can
+        view and edit their personal information, change passwords, manage sessions, and more.
+      rowsLabel: Props
+      rows:
+      - name: appearance
+        type: Appearance
+        tag: optional
+        description: Customize component appearance
+      - name: sections
+        type: string[]
+        tag: optional
+        description: Which sections to show (defaults to all sections)
+      example: |-
+        import { UserProfile } from '@thunderid/react'
+
+        function ProfilePage() {
+          return (
+            <div>
+              <h1>My Profile</h1>
+              <UserProfile />
+            </div>
+          )
+        }
+
+        export default ProfilePage
+    - group: Components
+      kind: component
+      name: <SharedFlowList />
+      description: >-
+        The `SharedFlowList` component lists the flows shared with an organization unit, the flows it owns, or both.
+        Selecting a flow reports it through `onSelect`, so your application decides what to open.
+      rowsLabel: Props
+      rows:
+      - name: ouId
+        type: string
+        tag: required
+        description: The organization unit to list the flows of
+      - name: ownership
+        type: "'shared' | 'owned' | 'all'"
+        tag: optional
+        description: Which flows to list. Defaults to shared
+      - name: flowType
+        type: string
+        tag: optional
+        description: Restricts the list to one flow type, for example AUTHENTICATION
+      - name: limit
+        type: number
+        tag: optional
+        description: Page size. Defaults to 20
+      - name: onSelect
+        type: "(flow: ManagedFlow) => void"
+        tag: optional
+        description: Called when a flow is chosen. Rows are selectable only when set
+      - name: selectedFlowId
+        type: string
+        tag: optional
+        description: Identifier of the flow to highlight
+      example: |-
+        import { useState } from 'react'
+        import { SharedFlowList, FlowVariablesForm } from '@thunderid/react'
+
+        function DelegatedAdmin({ ouId }) {
+          const [selection, setSelection] = useState()
+          const flowId = selection?.ouId === ouId ? selection.flowId : undefined
+
+          return (
+            <>
+              <SharedFlowList ouId={ouId} selectedFlowId={flowId} onSelect={(flow) => setSelection({ ouId, flowId: flow.id })} />
+              {flowId && <FlowVariablesForm key={`${ouId}:${flowId}`} flowId={flowId} ouId={ouId} />}
+            </>
+          )
+        }
+    - group: Components
+      kind: component
+      name: <FlowVariablesForm />
+      description: >-
+        The `FlowVariablesForm` component lets a delegated admin override the variables a flow declares for their
+        organization unit. It loads the variables the flow shares with the unit and the values the unit has set, shows
+        them as a form, and saves the values that differ from their defaults.
+      rowsLabel: Props
+      rows:
+      - name: flowId
+        type: string
+        tag: required
+        description: Identifier of the flow whose variables are configured
+      - name: ouId
+        type: string
+        tag: required
+        description: The organization unit the overrides belong to
+      - name: onSaved
+        type: "(values: FlowVariableValues) => void"
+        tag: optional
+        description: Called with the saved overrides
+      - name: onCancel
+        type: () => void
+        tag: optional
+        description: Called when the admin selects Cancel
+      - name: ouName
+        type: string
+        tag: optional
+        description: The name of the organization unit, used in the notice and the connection hint
+      - name: showScopeNotice
+        type: boolean
+        tag: optional
+        description: Shows a notice that the settings apply to the organization unit only
+      - name: readOnly
+        type: boolean
+        tag: optional
+        description: Shows the variables without letting them be changed
+      example: |-
+        import { FlowVariablesForm } from '@thunderid/react'
+
+        function FlowSettings({ flowId, ouId }) {
+          return <FlowVariablesForm flowId={flowId} ouId={ouId} onSaved={() => alert('Saved')} />
+        }
+
+  - type: quickstart
+    id: quickstart
+    title: Get started
+    intro: Provider, session, and a protected route, start to finish.
+    label: Connect your application
+    path: Getting started / Connect your application / React
+    minutes: 5
+    outro: >-
+      The quickstart is maintained alongside the rest of the getting-started guides so it stays in step with the
+      platform. This page covers the package itself: its API surface, guides, and compatibility.
+
+  - type: guides
+    id: guides
+    title: Guides
+    intro: Task-focused walkthroughs maintained alongside the SDK.
+
+guides:
+  - id: protecting-routes
+    title: Protecting routes
+    icon: shield
+    description: Guard a route tree so unauthenticated visitors are sent through sign-in, covering React Router, TanStack
+      Router, and a hand-rolled guard.
+    intro: Securing routes protects sensitive data and keeps parts of the application to signed-in users. Pick the router
+      your application uses, or build your own guard from the SDK primitives.
+    sections:
+    - type: steps
+      id: setup
+      title: Set up route protection
+      tabs:
+      - label: React Router
+        blurb: The official `@thunderid/react-router` package provides a `ProtectedRoute` component that guards a route
+          and sends unauthenticated visitors to sign-in.
+        steps:
+        - title: Installation
+          tabs:
+          - label: npm
+            code:
+              lang: bash
+              content: npm install @thunderid/react-router
+          - label: Yarn
+            code:
+              lang: bash
+              content: yarn add @thunderid/react-router
+          - label: pnpm
+            code:
+              lang: bash
+              content: pnpm add @thunderid/react-router
+          - label: Bun
+            code:
+              lang: bash
+              content: bun add @thunderid/react-router
+          - label: Deno
+            code:
+              lang: bash
+              content: deno add npm:@thunderid/react-router
+        - title: Basic Setup with ProtectedRoute
+          code:
+            file: src/App.tsx
+            lang: tsx
+            content: |2-
+
+              function App() {
+                return (
+                  <ThunderIDProvider
+                    baseUrl="https://localhost:8090"
+                    clientId="your-client-id"
+                  >
+                    <BrowserRouter>
+                      <Routes>
+                        <Route path="/" element={<div>Public Home Page</div>} />
+                        <Route path="/signin" element={<SignIn />} />
+                        <Route
+                          path="/dashboard"
+                          element={
+                            <ProtectedRoute redirectTo="/signin">
+                              <Dashboard />
+                            </ProtectedRoute>
+                          }
+                        />
+                        <Route
+                          path="/profile"
+                          element={
+                            <ProtectedRoute redirectTo="/signin">
+                              <Profile />
+                            </ProtectedRoute>
+                          }
+                        />
+                      </Routes>
+                    </BrowserRouter>
+                  </ThunderIDProvider>
+                )
+              }
+
+              export default App
+        - title: Custom Fallback and Loading States
+          description: 'You can customize the behavior of `ProtectedRoute` with custom fallback components and loading
+            states:'
+          code:
+            file: src/App.tsx
+            lang: tsx
+            content: |2-
+
+              // Redirect to custom login page
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute redirectTo="/login">
+                    <Dashboard />
+                  </ProtectedRoute>
+                }
+              />
+
+              // Custom fallback component
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute
+                    fallback={
+                      <div className="auth-required">
+                        <h2>Please sign in</h2>
+                        <p>You need to be signed in to access this page.</p>
+                      </div>
+                    }
+                  >
+                    <Dashboard />
+                  </ProtectedRoute>
+                }
+              />
+
+              // Custom loading state
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute redirectTo="/signin" loader={<div className="spinner">Loading...</div>}>
+                    <Dashboard />
+                  </ProtectedRoute>
+                }
+              />
+        - title: Integration with Layouts
+          description: 'Protect multiple routes using a shared layout:'
+          code:
+            file: src/App.tsx
+            lang: tsx
+            content: |2-
+
+              function App() {
+                return (
+                  <BrowserRouter>
+                    <Routes>
+                      {/* Public routes */}
+                      <Route path="/" element={<Home />} />
+                      <Route path="/about" element={<About />} />
+                      <Route path="/signin" element={<SignIn />} />
+
+                      {/* Protected routes with layout */}
+                      <Route path="/app" element={<AppLayout />}>
+                        <Route
+                          path="dashboard"
+                          element={
+                            <ProtectedRoute redirectTo="/signin">
+                              <Dashboard />
+                            </ProtectedRoute>
+                          }
+                        />
+                        <Route
+                          path="profile"
+                          element={
+                            <ProtectedRoute redirectTo="/signin">
+                              <Profile />
+                            </ProtectedRoute>
+                          }
+                        />
+                        <Route
+                          path="settings"
+                          element={
+                            <ProtectedRoute redirectTo="/signin">
+                              <Settings />
+                            </ProtectedRoute>
+                          }
+                        />
+                      </Route>
+                    </Routes>
+                  </BrowserRouter>
+                )
+              }
+      - label: TanStack Router
+        blurb: The official `@thunderid/tanstack-router` package provides the same `ProtectedRoute` component for TanStack
+          Router applications.
+        steps:
+        - title: Installation
+          tabs:
+          - label: npm
+            code:
+              lang: bash
+              content: npm install @thunderid/tanstack-router
+          - label: Yarn
+            code:
+              lang: bash
+              content: yarn add @thunderid/tanstack-router
+          - label: pnpm
+            code:
+              lang: bash
+              content: pnpm add @thunderid/tanstack-router
+          - label: Bun
+            code:
+              lang: bash
+              content: bun add @thunderid/tanstack-router
+          - label: Deno
+            code:
+              lang: bash
+              content: deno add npm:@thunderid/tanstack-router
+        - title: Basic Setup with ProtectedRoute
+          code:
+            file: src/App.tsx
+            lang: tsx
+            content: |2-
+
+              const rootRoute = createRootRoute({
+                component: () => <div>Root Layout</div>,
+              })
+
+              const indexRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/',
+                component: () => <div>Public Home Page</div>,
+              })
+
+              const signinRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/signin',
+                component: SignIn,
+              })
+
+              const dashboardRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/dashboard',
+                component: () => (
+                  <ProtectedRoute redirectTo="/signin">
+                    <Dashboard />
+                  </ProtectedRoute>
+                ),
+              })
+
+              const profileRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/profile',
+                component: () => (
+                  <ProtectedRoute redirectTo="/signin">
+                    <Profile />
+                  </ProtectedRoute>
+                ),
+              })
+
+              const routeTree = rootRoute.addChildren([indexRoute, signinRoute, dashboardRoute, profileRoute])
+
+              const router = createRouter({ routeTree })
+
+              function App() {
+                return (
+                  <ThunderIDProvider
+                    baseUrl="https://localhost:8090"
+                    clientId="your-client-id"
+                  >
+                    <RouterProvider router={router} />
+                  </ThunderIDProvider>
+                )
+              }
+
+              export default App
+        - title: Custom Fallback and Loading States
+          code:
+            file: src/routes.tsx
+            lang: tsx
+            content: |2-
+
+              // Redirect to custom login page
+              const dashboardRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/dashboard',
+                component: () => (
+                  <ProtectedRoute redirectTo="/login">
+                    <Dashboard />
+                  </ProtectedRoute>
+                ),
+              })
+
+              // Custom fallback component
+              const dashboardRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/dashboard',
+                component: () => (
+                  <ProtectedRoute
+                    fallback={
+                      <div className="auth-required">
+                        <h2>Please sign in</h2>
+                        <p>You need to be signed in to access this page.</p>
+                      </div>
+                    }
+                  >
+                    <Dashboard />
+                  </ProtectedRoute>
+                ),
+              })
+
+              // Custom loading state
+              const dashboardRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/dashboard',
+                component: () => (
+                  <ProtectedRoute redirectTo="/signin" loader={<div className="spinner">Loading...</div>}>
+                    <Dashboard />
+                  </ProtectedRoute>
+                ),
+              })
+        - title: Integration with Layouts
+          code:
+            file: src/App.tsx
+            lang: tsx
+            content: |2-
+
+              const rootRoute = createRootRoute({
+                component: () => <div>Root Layout</div>,
+              })
+
+              // Public routes
+              const indexRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/',
+                component: Home,
+              })
+
+              const aboutRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/about',
+                component: About,
+              })
+
+              const signinRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/signin',
+                component: SignIn,
+              })
+
+              // Protected routes with layout
+              const appLayoutRoute = createRoute({
+                getParentRoute: () => rootRoute,
+                path: '/app',
+                component: AppLayout,
+              })
+
+              const appDashboardRoute = createRoute({
+                getParentRoute: () => appLayoutRoute,
+                path: '/dashboard',
+                component: () => (
+                  <ProtectedRoute redirectTo="/signin">
+                    <Dashboard />
+                  </ProtectedRoute>
+                ),
+              })
+
+              const appProfileRoute = createRoute({
+                getParentRoute: () => appLayoutRoute,
+                path: '/profile',
+                component: () => (
+                  <ProtectedRoute redirectTo="/signin">
+                    <Profile />
+                  </ProtectedRoute>
+                ),
+              })
+
+              const appSettingsRoute = createRoute({
+                getParentRoute: () => appLayoutRoute,
+                path: '/settings',
+                component: () => (
+                  <ProtectedRoute redirectTo="/signin">
+                    <Settings />
+                  </ProtectedRoute>
+                ),
+              })
+
+              const routeTree = rootRoute.addChildren([
+                indexRoute,
+                aboutRoute,
+                signinRoute,
+                appLayoutRoute.addChildren([appDashboardRoute, appProfileRoute, appSettingsRoute]),
+              ])
+
+              const router = createRouter({ routeTree })
+
+              function App() {
+                return (
+                  <ThunderIDProvider
+                    baseUrl="https://localhost:8090"
+                    clientId="your-client-id"
+                  >
+                    <RouterProvider router={router} />
+                  </ThunderIDProvider>
+                )
+              }
+
+              export default App
+      - label: Custom implementation
+        blurb: Prefer full control? Build a guard from the SDK primitives so you can run your own logic before a route
+          renders.
+        steps:
+        - title: Basic Custom Route Guard
+          code:
+            file: src/App.tsx
+            lang: tsx
+            content: |2-
+
+              const ProtectedRoute = ({ children }: { children: ReactNode }) => {
+                const { isSignedIn } = useThunderID()
+
+                if (!isSignedIn) {
+                  return <Unauthenticated />
+                }
+
+                return children
+              }
+
+              const App = () => {
+                return (
+                  <Routes>
+                    <Route
+                      path="/contact"
+                      element={
+                        <ProtectedRoute>
+                          <Contact />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route path="/" element={<Home />} />
+                    <Route path="*" element={<PageNotFound />} />
+                  </Routes>
+                )
+              }
+
+              export default App
+        - title: Advanced Custom Implementation
+          description: 'You can extend the basic pattern to include loading states, redirects, and custom logic:'
+          code:
+            file: src/components/ProtectedRoute.tsx
+            lang: tsx
+            content: |2-
+
+              interface ProtectedRouteProps {
+                children: ReactNode
+                redirectTo?: string
+                fallback?: ReactNode
+                requireRole?: string
+              }
+
+              export const ProtectedRoute = ({
+                children,
+                redirectTo = '/signin',
+                fallback,
+                requireRole,
+              }: ProtectedRouteProps) => {
+                const { isSignedIn, user, loading } = useThunderID()
+
+                // Show loading state while authentication is being checked
+                if (loading) {
+                  return <div>Loading...</div>
+                }
+
+                // Redirect to sign-in if not authenticated
+                if (!isSignedIn) {
+                  if (fallback) {
+                    return <>{fallback}</>
+                  }
+                  return <Navigate to={redirectTo} replace />
+                }
+
+                // Check for required role if specified
+                if (requireRole && user?.roles && !user.roles.includes(requireRole)) {
+                  return <div>You don't have permission to access this page</div>
+                }
+
+                return <>{children}</>
+              }
+
+  - id: accessing-protected-apis
+    title: Accessing protected APIs
+    icon: key
+    description: Attach an access token to requests against your own resource server.
+    intro: Once a user is signed in, calls to your own APIs need the access token attached. Pick the client you use.
+    sections:
+    - type: steps
+      id: calling-apis
+      title: Call a protected API
+      tabs:
+      - label: Using SDK Built-in HTTP Client
+        blurb: 'When your application is wrapped with `ThunderIDProvider`, you can use the `useThunderID` hook to access
+          the authenticated `http` module. This module has the following features: - Includes the necessary authentication
+          headers (Bearer token) - Handles token refresh when tokens expire - Provides methods like `request()` and
+          `requestAll()` for making API calls :::tip Accessing the HTTP Client You can access the `http` client in two
+          ways: 1. **Inside a component**: Use the `useThunderID` hook to get the `http` instance 2. **Outside a component**
+          (e.g., in utility functions or services): Import `http` directly :::'
+        steps:
+        - title: Basic API Request
+          description: 'The following examples show how to use the {{ProductName}} SDK''s `http` module to call a protected
+            API endpoint. #### Using the Hook Inside a Component'
+          code:
+            file: src/UserProfile.jsx
+            lang: jsx
+            content: |-
+              import React, { useEffect, useState } from 'react'
+              import { useThunderID } from '@thunderid/react'
+
+              export default function UserProfile() {
+                const { http, isSignedIn } = useThunderID()
+                const [userData, setUserData] = useState(null)
+
+                useEffect(() => {
+                  if (!isSignedIn) {
+                    return
+                  }
+
+                  (async () => {
+                    try {
+                      const response = await http.request({
+                        url: 'https://localhost:8090/users/<user_id>',
+                        headers: {
+                          Accept: 'application/json',
+                          'Content-Type': 'application/json',
+                        },
+                        method: 'GET',
+                      })
+
+                      setUserData(response.data)
+                    } catch (error) {
+                      console.error('Error fetching user data:', error)
+                    }
+                  })()
+                }, [http, isSignedIn])
+
+                if (!isSignedIn) {
+                  return <div>Please sign in to view your profile.</div>
+                }
+
+                return (
+                  <div>
+                    <h2>User Profile</h2>
+                    {userData && <pre>{JSON.stringify(userData, null, 2)}</pre>}
+                  </div>
+                )
+              }
+        - title: Parallel API Requests
+          description: 'To send multiple API requests in parallel, use the `httpRequestAll` function. It triggers parallel
+            network requests and returns responses after all requests are completed. The following code snippet shows
+            how to send multiple network requests in parallel:'
+          code:
+            file: src/UserProfile.jsx
+            lang: jsx
+            content: |-
+              import React, { useEffect, useState } from 'react'
+              import { useThunderID } from '@thunderid/react'
+
+              export default function UserProfile() {
+                const { http, isSignedIn } = useThunderID()
+                const [ userData, setUserData ] = useState({
+                  profile: null,
+                  applications: [],
+                })
+
+                useEffect(() => {
+                  if (!isSignedIn) {
+                    return
+                  }
+
+                  const requests = []
+
+                  requests.push({
+                    headers: {
+                      Accept: 'application/json',
+                      'Content-Type': 'application/json',
+                    },
+                    method: 'GET',
+                    url: 'https://localhost:8090/users/<user_id>',
+                  })
+
+                  requests.push({
+                    headers: {
+                      Accept: 'application/json',
+                      'Content-Type': 'application/json',
+                    },
+                    method: 'GET',
+                    url: 'https://localhost:8090/applications',
+                  })
+
+                  (async () => {
+                    try {
+                      const response = await http.requestAll(requests)
+
+                      setUserData({
+                        profile: response[0].data,
+                        applications: response[1].data,
+                      })
+                    } catch (error) {
+                      console.error('Error fetching data:', error)
+                    }
+                  })()
+                }, [http, isSignedIn])
+
+                return <pre>{JSON.stringify(userData, null, 4)}</pre>
+              }
+      - label: Using a GraphQL Client
+        blurb: 'If you are not using `webWorker` as the storage type, use the `getAccessToken` function to fetch the
+          access token. Then manually attach the token to the GraphQL client''s authentication headers. :::note Storage
+          Type Limitation This approach is not available when the storage type is set to `webWorker`. The SDK automatically
+          manages the access token and does not expose it to the main thread. ::: The following example shows how to
+          configure a GraphQL client with authentication using the access token: :::tip Replace `` with the actual user
+          ID you want to fetch. This example uses Apollo Client, but you can apply the same pattern with other GraphQL
+          clients like urql or graphql-request. :::'
+        steps:
+        - title: Set it up
+          description: 'If you are not using `webWorker` as the storage type, use the `getAccessToken` function to fetch
+            the access token. Then manually attach the token to the GraphQL client''s authentication headers. :::note
+            Storage Type Limitation This approach is not available when the storage type is set to `webWorker`. The
+            SDK automatically manages the access token and does not expose it to the main thread. ::: The following
+            example shows how to configure a GraphQL client with authentication using the access token:'
+          code:
+            file: src/graphql/client.js
+            lang: jsx
+            content: |-
+              import { ApolloClient, InMemoryCache, createHttpLink } from '@apollo/client'
+              import { setContext } from '@apollo/client/link/context'
+
+              export function createAuthenticatedClient(accessToken) {
+                const httpLink = createHttpLink({
+                  uri: 'https://localhost:8090/graphql',
+                })
+
+                const authLink = setContext((_, { headers }) => {
+                  return {
+                    headers: {
+                      ...headers,
+                      authorization: accessToken ? `Bearer ${accessToken}` : '',
+                    },
+                  }
+                })
+
+                return new ApolloClient({
+                  link: authLink.concat(httpLink),
+                  cache: new InMemoryCache(),
+                })
+              }
+
+  - id: backend-for-frontend
+    title: Using a Backend for Frontend (BFF)
+    icon: server
+    minutes: 15
+    description: Keep the tokens on a server of your own and support single logout, with an Express BFF that signs users
+      in for your React app.
+    intro: A Backend for Frontend (BFF) is a small server that belongs to your app. It signs users in and keeps the tokens,
+      so the refresh token never reaches the browser, and it receives back-channel logout. Use this setup when you want to
+      keep your React app but need single logout or safer token storage.
+    sections:
+    - type: diagram
+      id: how-it-works
+      title: How it works
+      intro: The browser talks only to the BFF, through an HttpOnly session cookie. The BFF holds the tokens and the
+        client secret, adds the access token to API calls, and receives the back-channel logout {{ProductName}} sends
+        when the user's session ends elsewhere.
+      diagram: backend-for-frontend
+
+    - type: table
+      id: compared-with-react-only
+      title: Compared with React only
+      showHeader: true
+      columns:
+      - label: ''
+        style: text
+      - label: React only
+        style: muted
+      - label: React + BFF
+        style: text
+      rows:
+      - cells:
+        - Where tokens live
+        - Browser sessionStorage
+        - The BFF. The browser gets an access token only if the BFF turns on `POST /token`
+      - cells:
+        - Single logout
+        - Not supported
+        - Supported
+      - cells:
+        - Client type
+        - Public, no secret
+        - Confidential, with a client secret
+
+    - type: steps
+      id: set-up-the-bff
+      title: Set up the BFF
+      steps:
+      - title: Register a confidential application
+        description: In the Console, create an application with a client secret. Open it, go to Advanced Settings →
+          OAuth2 Configuration, and set these URIs. The redirect URIs use the React app's origin. The back-channel
+          logout URI points at the BFF itself, because {{ProductName}} calls it directly, server to server.
+        code:
+          file: OAuth2 Configuration
+          lang: text
+          content: |-
+            Authorized redirect URI     http://localhost:5173/api/auth/callback
+            Post-logout redirect URI    http://localhost:5173
+            Back-channel logout URI     http://localhost:3001/api/auth/backchannel-logout
+      - title: Install the Express SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install express cookie-parser @thunderid/express
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add express cookie-parser @thunderid/express
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add express cookie-parser @thunderid/express
+        - label: Bun
+          code:
+            lang: bash
+            content: bun add express cookie-parser @thunderid/express
+      - title: Add the environment variables
+        description: Keep the client secret on the server. `APP_URL` is the origin the browser opens the React app on.
+        code:
+          file: server/.env
+          lang: bash
+          content: |-
+            THUNDERID_BASE_URL=https://localhost:8090
+            THUNDERID_CLIENT_ID=<your-client-id>
+            THUNDERID_CLIENT_SECRET=<your-client-secret>
+            APP_URL=http://localhost:5173
+      - title: Mount the SDK and the BFF endpoints
+        description: Mount `cookieParser()`, then `thunderID()`, then `thunderIDBff()`. `thunderIDBff()` serves every
+          endpoint the React SDK calls under `/api/auth`, including back-channel logout, and passes other requests on.
+          The SDK keeps the tokens in its `storage` on the server, process memory unless you configure one, and sets the `HttpOnly` session cookie. In production the cookie is
+          `Secure` and named with the `__Host-Http-` prefix, so serve the app over HTTPS. Start the server with
+          `node --env-file=.env index.mjs`.
+        code:
+          file: server/index.mjs
+          lang: js
+          content: |-
+            import express from 'express'
+            import cookieParser from 'cookie-parser'
+            import { thunderID, thunderIDBff } from '@thunderid/express'
+
+            const appUrl = process.env.APP_URL
+
+            const app = express()
+            app.use(cookieParser())
+
+            app.use(
+              thunderID({
+                baseUrl: process.env.THUNDERID_BASE_URL,
+                clientId: process.env.THUNDERID_CLIENT_ID,
+                clientSecret: process.env.THUNDERID_CLIENT_SECRET,
+                // Must be the BFF's callback endpoint on the app's origin.
+                afterSignInUrl: `${appUrl}/api/auth/callback`,
+                afterSignOutUrl: appUrl,
+                sessionCookie: { httpOnly: true },
+              }),
+            )
+
+            // Serves the endpoints under /api/auth, including the back-channel logout {{ProductName}} posts to.
+            app.use(thunderIDBff())
+
+            app.listen(3001)
+
+    - type: steps
+      id: connect-the-react-app
+      title: Connect the React app
+      steps:
+      - title: Serve the BFF on the app's origin
+        description: Forward `/api/auth` to the BFF, so the session cookie is first party and you need no CORS setup. In
+          production, serve the React build and the BFF from the same origin, for example behind one reverse proxy.
+        code:
+          file: vite.config.js
+          lang: js
+          content: |-
+            import { defineConfig } from 'vite'
+            import react from '@vitejs/plugin-react'
+
+            export default defineConfig({
+              plugins: [react()],
+              server: {
+                proxy: {
+                  '/api/auth': { target: 'http://localhost:3001' },
+                },
+              },
+            })
+      - title: Switch the provider to BFF mode
+        description: Set `endpoints.backend`. The app needs no client ID or base URL, because every endpoint defaults to a
+          path under `/api/auth` on the app's origin. `session.checkInterval` sets how often, in seconds, the SDK checks
+          that the session is still live.
+        code:
+          file: src/main.jsx
+          lang: jsx
+          content: |-
+            <ThunderIDProvider
+              endpoints={{ backend: {} }}
+              session={{ checkInterval: 30 }}
+            >
+              <App />
+            </ThunderIDProvider>
+        note: Hooks and components work as before. Calls through the SDK's http client go to /api/auth/proxy/*, and
+          the BFF adds the access token.
+
+    - type: table
+      id: endpoints
+      title: Endpoints the React SDK calls
+      intro: 'thunderIDBff() serves these under /api/auth. The SDK sends the header X-Requested-With: XMLHttpRequest
+        on every request it makes with fetch. The BFF answers 403 to a request without it, to one whose Sec-Fetch-Site
+        is neither same-origin nor none, and to a state-changing request whose Origin is not the app''s origin. The
+        sign-in redirects, back-channel logout, and GET /proxy/flow/meta are exempt. A request without Sec-Fetch-Site
+        or Origin is not refused for that alone, but still needs the header. So a page on another site cannot use the
+        session cookie. Every response carries Cache-Control: no-store, and none carries a token except
+        POST /token.'
+      showHeader: true
+      columns:
+      - label: Endpoint
+        style: code
+      - label: What it does
+        style: text
+      rows:
+      - cells: [GET /signin, Starts sign-in. The browser navigates here]
+      - cells: [GET /callback, The redirect URI. Exchanges the code and sets the session cookie]
+      - cells: [GET /session, 'Returns the signed-in user, when the access token expires (expiresAt), and the granted
+            scope. Refreshes an expired access token when it can']
+      - cells: [GET /checksession, Tells the app whether the session is still live. Does not refresh the session]
+      - cells: [POST /refresh, 'Refreshes the access token on the server. Answers 401 with login_required when it
+            cannot, and the session is over']
+      - cells: [POST /signout, Ends the session and returns the end-session URL]
+      - cells: [POST /token, 'Returns an access token for APIs the app calls directly. Off unless you pass
+            thunderIDBff({exposeAccessToken: true}), and answers 404 otherwise. Never returns the refresh token']
+      - cells: [POST /switch, 'Switches the session to another organization unit. The SDK sends the unit as ?ouId=<id>
+            and as the JSON body {"ouId": "<id>"}, then reads /session again. To refuse, answer with an OAuth error in a
+            JSON body. On 401, or an error that means the user has to sign in, such as interaction_required, the browser
+            goes to /signin with ouId. Set its path with endpoints.backend.ouSwitch']
+      - cells: [POST /backchannel-logout, 'Receives the logout token {{ProductName}} posts when the user''s session
+            ends elsewhere, and ends the matching session']
+      - cells: ['ALL /proxy/*', 'Forwards API calls with the access token, to the {{ProductName}} base URL unless you set
+            apiBaseUrl. A 401 from the API passes through and does not sign the user out']
+
+    - type: steps
+      id: try-single-logout
+      title: Try single logout
+      steps:
+      - title: Allow a local back-channel logout URI
+        description: '{{ProductName}} rejects localhost and private network addresses as back-channel logout URIs by
+          default. For local testing only, allow them in `deployment.yaml` and restart the server.'
+        code:
+          file: deployment.yaml
+          lang: yaml
+          content: |-
+            server:
+              allow_private_addresses: true
+      - title: Add single sign-on to the sign-in flow
+        description: The flow needs the Check SSO Session and Save / Load Session nodes. Without them
+          {{ProductName}} records no session, so it sends no logout.
+      - title: Sign out from another app
+        description: Sign in to this app and to a second app that uses the same {{ProductName}}, in the same browser.
+          Sign out of the second app. Within 30 seconds, or as soon as you switch back to this app's tab, it signs you
+          out too.
+
+    - type: linkGrid
+      id: beyond-this-guide
+      title: Beyond this guide
+      items:
+      - label: React and Express BFF sample
+        href: https://github.com/thunder-id/samples/tree/main/patterns/bff-react-express
+      - label: Express SDK
+        href: /sdks-and-tools/express
+      - label: Back-channel logout
+        href: /docs/next/guides/protocols/oauth-oidc/backchannel-logout
+      - label: Next.js SDK
+        href: /sdks-and-tools/nextjs
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to a React application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the React SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Built from the ID token's claims.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Signs the user out at the provider's end_session_endpoint.
+      - cells:
+        - SignUpButton
+        - Starts the app-native sign-up flow unless you set signUpUrl to the provider's own sign-up page.
+      - cells:
+        - App-native SignIn, SignUp and recovery components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+      - cells:
+        - Sign-in page branding and flow metadata
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Token response
+        - Must include expires_in. Without it the session never reads as signed in.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint the SDK clears the local session and starts a new sign-in redirect.
+      - cells:
+        - CORS
+        - The SDK calls the discovery, token and JWKS endpoints from the browser, so the provider must allow your application's
+          origin on them, naming it in Access-Control-Allow-Origin rather than `*`, because the requests carry credentials.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select React.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://app.localhost:5173.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: Choreo Identity & Access Management does not answer cross-origin requests from localhost, so the browser blocks
+          the SDK's calls from http://localhost:5173. Open your app at http://app.localhost:5173 instead. Browsers send any
+          .localhost name to your own machine.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/react
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/react
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/react
+      - title: Configure the provider component
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. From `@thunderid/react` 1.33.0, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. Set `clientId` to the client ID you copied. The two preferences stop the SDK
+          from calling the {{ProductName}} flow metadata endpoint on load and the user profile endpoint after sign-in.
+        code:
+          file: src/main.tsx
+          lang: tsx
+          content: |-
+            import {StrictMode} from 'react'
+            import {createRoot} from 'react-dom/client'
+            import {ThunderIDProvider} from '@thunderid/react'
+            import App from './App'
+
+            createRoot(document.getElementById('root')!).render(
+              <StrictMode>
+                <ThunderIDProvider
+                  clientId="<your-client-id>"
+                  afterSignInUrl="http://app.localhost:5173"
+                  afterSignOutUrl="http://app.localhost:5173"
+                  scopes={['openid', 'profile', 'email']}
+                  endpoints={{wellKnown: 'https://idp.example.com/.well-known/openid-configuration'}}
+                  preferences={{resolveFromMeta: false, user: {fetchUserProfile: false}}}
+                >
+                  <App />
+                </ThunderIDProvider>
+              </StrictMode>,
+            )
+        note: Choreo Identity & Access Management serves both endpoints, but the SDK calls them under baseUrl. To use them,
+          also set baseUrl to the provider's root URL, such as https://idp.example.com, and leave these preferences
+          at their defaults. Keep them off for any other provider, and whenever baseUrl is not set.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: tsx
+            content: <ThunderIDProvider baseUrl="https://idp.example.com" clientId="<your-client-id>">
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths. When the document is read but leaves an endpoint out,
+            the SDK does not fall back to the base URL for it. Set that endpoint in `endpoints` yourself.
+      - title: Add sign-in and sign-out
+        description: '`SignInButton` redirects to the provider. The SDK exchanges the authorization code when the provider
+          redirects back to `afterSignInUrl`.'
+        code:
+          file: src/App.tsx
+          lang: tsx
+          content: |-
+            import {SignedIn, SignedOut, SignInButton, SignOutButton, useThunderID} from '@thunderid/react'
+
+            export default function App() {
+              const {user} = useThunderID()
+
+              return (
+                <>
+                  <SignedOut>
+                    <SignInButton>Sign in</SignInButton>
+                  </SignedOut>
+                  <SignedIn>
+                    <p>Signed in as {user?.email ?? user?.preferred_username}</p>
+                    <SignOutButton>Sign out</SignOutButton>
+                  </SignedIn>
+                </>
+              )
+            }
+        note: The user object holds the ID token's claims without sub. Read sub from getDecodedIdToken().
+
+rail:
+  statsTitle: Package
+  stats:
+    - {label: Package, value: "@thunderid/react"}
+    - {label: Registry, value: npm}
+    - {label: Licence, value: Apache 2.0}
+    - {label: Types, value: Bundled}
+  relatedTitle: Related SDKs
+  related: [nextjs, react-router, tanstack-router]

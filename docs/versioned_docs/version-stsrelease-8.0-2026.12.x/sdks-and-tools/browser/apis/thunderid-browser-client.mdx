@@ -1,0 +1,393 @@
+---
+title: ThunderIDBrowserClient
+docType: reference
+displayed_sidebar: browserSdkSidebar
+description: Main authentication client for browser apps with sign-in, token management, and HTTP request methods.
+---
+
+# `ThunderIDBrowserClient`
+
+The `ThunderIDBrowserClient` is the core class of the `@thunderid/browser` SDK. It manages the full authentication lifecycle for browser-based applications, including sign-in, sign-out, token management, and authenticated HTTP requests.
+
+## Usage
+
+Create an instance and initialize it with your application's configuration:
+
+```js title="src/auth.js" showLineNumbers
+import { ThunderIDBrowserClient } from '@thunderid/browser'
+
+const auth = new ThunderIDBrowserClient()
+
+await auth.initialize({
+  clientId: '<your-client-id>',
+  baseUrl: 'https://localhost:8090',
+  afterSignInUrl: window.location.origin,
+  afterSignOutUrl: window.location.origin,
+})
+
+export default auth
+```
+
+## Constructor
+
+```javascript
+const auth = new ThunderIDBrowserClient(instanceId?)
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `instanceId` | `number` | `0` | Optional instance identifier. Use different IDs when running multiple SDK instances on the same page |
+
+## Methods
+
+### Initialization
+
+#### `initialize(config, storage?)`
+
+Initialize the client with your <ProductName /> application configuration.
+
+```javascript
+await auth.initialize({
+  clientId: '<your-client-id>',
+  baseUrl: 'https://localhost:8090',
+})
+```
+
+**Returns:** `Promise<boolean>`, `true` when initialization completes.
+
+#### `isInitialized()`
+
+Check whether the client has completed initialization. This method blocks until initialization finishes.
+
+```javascript
+const ready = await auth.isInitialized()
+```
+
+**Returns:** `Promise<boolean>`
+
+#### `reInitialize(config)`
+
+Update configuration at runtime without creating a new client instance.
+
+```javascript
+await auth.reInitialize({
+  scopes: ['openid', 'profile', 'email'],
+})
+```
+
+**Returns:** `Promise<boolean>`
+
+### Authentication
+
+#### `signIn(config?)`
+
+Redirect the user to the <ProductName /> sign-in page. After authentication, the user is redirected back to your application.
+
+```javascript
+await auth.signIn()
+```
+
+You can pass additional parameters:
+
+```javascript
+await auth.signIn({ fidp: 'GoogleOIDCAuthenticator' })
+```
+
+To request [RFC 9396 authorization details](../../../../guides/protocols/oauth-oidc/rich-authorization-requests) for this sign-in only, pass `authorizationDetails`. It replaces the `authorizationDetails` configuration for this sign-in:
+
+```javascript
+await auth.signIn({
+  authorizationDetails: [
+    {
+      type: 'payment_initiation',
+      creditorName: 'Merchant B',
+      instructedAmount: { currency: 'EUR', amount: 80 },
+    },
+  ],
+})
+```
+
+The user can lower values on the consent step, so read what was granted from the `authorization_details` claim of the access token after the callback:
+
+```javascript
+const claims = await auth.decodeJwtToken(await auth.getAccessToken())
+console.log(claims.authorization_details)
+```
+
+When the server rejects the authorization details, it redirects back with `error=invalid_authorization_details` and an `error_description` in the query, and the user stays signed out. Calling `signIn()` on that page throws `ThunderIDAuthException` with code `SPA-AUTH_HELPER-SI-SE01`. Its `name` is the error and its `message` is the description, and the call removes both from the URL.
+
+**Returns:** `Promise<User | undefined>`, the authenticated user on callback, or `undefined` during the redirect.
+
+#### `signInSilently(additionalParams?)`
+
+Sign the user in from an existing <ProductName /> session without user interaction. The SDK sends a `prompt=none` authorization request from a hidden iframe and exchanges the returned code for tokens.
+
+```javascript
+const user = await auth.signInSilently()
+
+if (!user) {
+  // No session to reuse: fall back to an interactive sign-in.
+  await auth.signIn()
+}
+```
+
+**Returns:** `Promise<User | boolean | undefined>`, the authenticated user, or `false` when there's no session to reuse or the request times out (see `session.silentSignIn.timeout` in [Configuration](../configuration)).
+
+The session can only be found when the app runs on the same site as <ProductName /> and the application's authentication flow maintains an SSO session. To try a silent sign-in automatically before every `signIn()` redirect, set `session.silentSignIn.beforeRedirect`.
+
+#### `signOut()`
+
+Sign out the current user, clear the session, and redirect to the post-logout URL.
+
+```javascript
+await auth.signOut()
+```
+
+**Returns:** `Promise<boolean>`
+
+### Token Management
+
+#### `getAccessToken()`
+
+Retrieve the current access token.
+
+```javascript
+const token = await auth.getAccessToken()
+```
+
+**Returns:** `Promise<string>`
+
+#### `getIdToken()`
+
+Retrieve the raw ID token.
+
+```javascript
+const idToken = await auth.getIdToken()
+```
+
+**Returns:** `Promise<string | undefined>`
+
+#### `getDecodedIdToken()`
+
+Retrieve the decoded ID token claims as an object.
+
+```javascript
+const claims = await auth.getDecodedIdToken()
+console.log(claims.sub, claims.email)
+```
+
+**Returns:** `Promise<IdToken | undefined>`
+
+#### `refreshAccessToken()`
+
+Manually refresh the access token.
+
+```javascript
+const user = await auth.refreshAccessToken()
+```
+
+**Returns:** `Promise<User | undefined>`
+
+#### `revokeAccessToken()`
+
+Revoke the access token and end the session.
+
+```javascript
+await auth.revokeAccessToken()
+```
+
+**Returns:** `Promise<boolean | undefined>`
+
+#### `startAutoRefreshToken()`
+
+Enable automatic periodic token refresh before the access token expires.
+
+```javascript
+await auth.startAutoRefreshToken()
+```
+
+**Returns:** `Promise<void>`
+
+### User and Session
+
+#### `getUser()`
+
+Retrieve the authenticated user's profile information.
+
+```javascript
+const user = await auth.getUser()
+console.log(user.displayName, user.email)
+```
+
+**Returns:** `Promise<User | undefined>`
+
+The `User` object includes:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `displayName` | `string` | User's display name |
+| `username` | `string` | Username |
+| `email` | `string` | Email address |
+| `given_name` | `string` | First name |
+| `family_name` | `string` | Last name |
+| `picture` | `string` | Profile picture URL |
+| `sub` | `string` | Subject identifier |
+
+#### `isSignedIn()`
+
+Check whether a user is currently signed in.
+
+```javascript
+const signedIn = await auth.isSignedIn()
+```
+
+**Returns:** `Promise<boolean | undefined>`
+
+#### `isSessionActive()`
+
+Check whether the current session is still active.
+
+```javascript
+const active = await auth.isSessionActive()
+```
+
+**Returns:** `Promise<boolean | undefined>`
+
+#### `getOpenIDProviderEndpoints()`
+
+Retrieve the OIDC provider endpoint URLs (authorize, token, userinfo, etc.).
+
+```javascript
+const endpoints = await auth.getOpenIDProviderEndpoints()
+console.log(endpoints.authorizationEndpoint)
+```
+
+**Returns:** `Promise<Partial<OIDCEndpoints>>`
+
+### Organization Units
+
+These methods read and change the organization unit the session belongs to. For how a switch works and how to build a switcher, see [Switch Organizations](../../../../use-cases/b2b/journeys/switch-organizations).
+
+To bound the first sign-in to an organization unit instead, pass its ID as `organizationUnitId` in the [`signIn(config?)`](#signinconfig) options. This works in redirect and backend modes.
+
+#### `switchOrganizationUnit(organizationUnitId, options?)`
+
+Sign the user in again, bounded to the organization unit `organizationUnitId`, and replace the session with the new one. When the application's sign-in flow keeps a single sign-on (SSO) session and the user can sign in to that unit, <ProductName /> reuses the session and asks for no credentials.
+
+```javascript
+import { OrganizationUnitSwitchErrorCodes } from '@thunderid/browser'
+
+try {
+  await auth.switchOrganizationUnit('<organization-unit-id>', { redirect: false })
+} catch (error) {
+  if (error.code === OrganizationUnitSwitchErrorCodes.InteractionRequired) {
+    // The user has to sign in again. Ask first, then switch with redirects allowed.
+    await auth.switchOrganizationUnit('<organization-unit-id>')
+  }
+}
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `organizationUnitId` | `string` | - | ID of the organization unit to switch to |
+| `options.redirect` | `boolean` | `true` | Redirect and backend modes. When <ProductName /> needs the user, leave the page for a sign-in to the unit. Set it to `false` to fail with `InteractionRequired` instead |
+| `options[param]` | `unknown` | - | Redirect mode only. Any other key is sent as an authorization request parameter on the silent sign-in and the redirect |
+
+**Returns:** `Promise<User | undefined>`, the user of the new session, or `undefined` when the page leaves for a sign-in.
+
+How the switch runs depends on the mode the client is configured for:
+
+- **Redirect mode** (the default) tries the quietest route first:
+  1. When the session holds a device secret, the client exchanges it at `{baseUrl}/ou/{ouId}/oauth2/token`, with no browser round trip. A sign-in returns a device secret when it requests the `device_sso` scope. See [Sign-In With a Device Secret](../../../../guides/organization-units/sign-in-to-organization-units#sign-in-with-a-device-secret).
+  2. Without a device secret, the client tries a silent `prompt=none` sign-in at `{baseUrl}/ou/{ouId}/oauth2/authorize` in a hidden iframe. It works under the same conditions as [`signInSilently()`](#signinsilentlyadditionalparams).
+  3. When <ProductName /> needs the user, or refuses the device secret as no longer usable, the page redirects to the unit's authorization endpoint, unless `redirect` is `false`. On the callback, `signIn()` redeems the code at the unit's token endpoint and replaces the session. When the callback carries an error instead, `signIn()` throws it as a switch error.
+- **App-native mode** (`mode: 'embedded'`): the client starts an `AUTHENTICATION` flow with `ouId` at the flow execution endpoint, and presents the SSO session handles that earlier flow responses returned. When the flow completes at once, its assertion replaces the session. A flow that needs input fails with `InteractionRequired`, so render the sign-in for that unit instead.
+- **Backend mode** (`endpoints.backend` set): the client sends `POST {ouSwitch}?ouId=<id>` to your backend, with `{"ouId": "<id>"}` as a JSON body. When the backend switches, the client reads the session again, so the page stays where it is. A `401` with the error `session_expired` refreshes the session once and retries. Any other `401` counts as `login_required`, which also ends the session in the client. When the backend's `error` says the user has to sign in (`interaction_required`, `login_required`, `consent_required`, or `account_selection_required`), the page goes to the backend's `signIn` endpoint with `ouId`, unless `redirect` is `false`. See [`endpoints.backend.ouSwitch`](../configuration#backend-parameters) for what the backend must do.
+
+A failed switch leaves the previous session as it was, except in backend mode when the backend reports that its session has ended (`login_required`, or a `401` left after one refresh). The client then signs the user out. On success, the client fires [`Hooks.SignIn`](../hooks) with the new user.
+
+**Throws:** `ThunderIDAPIError` with a code from [`OrganizationUnitSwitchErrorCodes`](../../../javascript/apis/errors#organizationunitswitcherrorcodes):
+
+| Code | Cause |
+|------|-------|
+| `InvalidOrganizationUnit` | `organizationUnitId` is empty |
+| `UnauthorizedClient` | The organization unit does not exist, or the application cannot be used from it. <ProductName /> answers both with `unauthorized_client`, so the two cannot be told apart |
+| `InteractionRequired` | The user has to sign in again and `redirect` is `false`, or an app-native flow needs input |
+| `Failed` | The switch failed for another reason, such as a network error. The message carries the OAuth `error` |
+
+#### `getCurrentOrganizationUnit()`
+
+Read the organization unit the session was issued for from the `ouId`, `ouHandle`, and `ouName` claims of the ID token. In backend mode, the claims come from the user that the backend's session endpoint returns. The claims are not verified, so use the result for display only, never for an authorization decision.
+
+```javascript
+const unit = await auth.getCurrentOrganizationUnit()
+console.log(unit?.name)
+```
+
+**Returns:** `Promise<CurrentOrganizationUnit | null>`, an object with `id` and, when the claims carry them, `handle` and `name`. `null` when the user is signed out or the ID token has no `ouId` claim.
+
+To list the organization units the user can access, call the exported [`getAccessibleOrganizationUnits()`](../../../javascript/apis/thunderid-javascript-client#getaccessibleorganizationunitsconfig) function with a fetcher that attaches the access token, such as one from [`createHttpClientFetcher()`](../utilities/create-http-client-fetcher):
+
+```javascript
+import { createHttpClientFetcher, getAccessibleOrganizationUnits } from '@thunderid/browser'
+
+const { current, organizationUnits } = await getAccessibleOrganizationUnits({
+  baseUrl: 'https://localhost:8090',
+  fetcher: createHttpClientFetcher(),
+  scope: 'siblings',
+})
+```
+
+### HTTP Requests
+
+#### `httpRequest(config)`
+
+Make an authenticated HTTP request. The SDK automatically attaches the access token as a Bearer token.
+
+```javascript
+const response = await auth.httpRequest({
+  url: 'https://api.example.com/data',
+  method: 'GET',
+  headers: {
+    Accept: 'application/json',
+  },
+})
+
+console.log(response.data)
+```
+
+**Returns:** `Promise<HttpResponse>`
+
+#### `httpRequestAll(configs)`
+
+Make multiple authenticated HTTP requests in parallel.
+
+```javascript
+const [users, roles] = await auth.httpRequestAll([
+  { url: 'https://api.example.com/users', method: 'GET' },
+  { url: 'https://api.example.com/roles', method: 'GET' },
+])
+```
+
+**Returns:** `Promise<HttpResponse[]>`
+
+#### `getHttpClient()`
+
+Retrieve the underlying `FetchHttpClient` instance for advanced use cases.
+
+```javascript
+const client = auth.getHttpClient()
+```
+
+**Returns:** `FetchHttpClient`
+
+#### `enableHttpHandler()` / `disableHttpHandler()`
+
+Control whether the SDK automatically attaches access tokens to HTTP requests.
+
+```javascript
+await auth.disableHttpHandler()  // Stop attaching tokens
+await auth.enableHttpHandler()   // Resume attaching tokens
+```
+
+**Returns:** `Promise<boolean | undefined>`

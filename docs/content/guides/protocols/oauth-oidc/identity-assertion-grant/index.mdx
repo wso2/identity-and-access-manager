@@ -17,7 +17,7 @@ The **Identity Assertion Authorization Grant (ID-JAG)**, defined by the IETF dra
 
 ```mermaid
 flowchart LR
-  A[Application or agent] -->|Token exchange| T1[ThunderID]
+  A[Application or agent] -->|Token exchange| T1[Choreo Identity and Access Manager]
   T1 -->|ID-JAG| E[External authorization server]
 ```
 
@@ -26,7 +26,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   I[External identity provider] -->|ID-JAG| C[Application or agent]
-  C -->|jwt-bearer grant| T2[ThunderID]
+  C -->|jwt-bearer grant| T2[Choreo Identity and Access Manager]
 ```
 
 - To issue ID-JAGs from your own applications or agents, see [Issue Identity Assertions](./issue-identity-assertions).

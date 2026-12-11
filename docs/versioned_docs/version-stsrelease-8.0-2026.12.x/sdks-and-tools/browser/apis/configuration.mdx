@@ -1,0 +1,143 @@
+---
+title: Configuration
+docType: reference
+displayed_sidebar: browserSdkSidebar
+description: Configuration options for the Browser SDK, including client ID, base URL, scopes, and token persistence.
+---
+
+# Configuration
+
+The `initialize()` method accepts a configuration object that controls how the SDK connects to your <ProductName /> instance and manages authentication.
+
+## Basic Configuration
+
+```js
+import { ThunderIDBrowserClient } from '@thunderid/browser'
+
+const auth = new ThunderIDBrowserClient()
+
+await auth.initialize({
+  clientId: '<your-client-id>',
+  baseUrl: 'https://localhost:8090',
+})
+```
+
+## Configuration Reference
+
+### Required Parameters
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `clientId` | `string` | The Client ID from your <ProductName /> application |
+| `baseUrl` | `string` | Your <ProductName /> instance URL (e.g., `https://localhost:8090`) |
+
+### Authentication Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `afterSignInUrl` | `string` | `window.location.origin` | URL to redirect to after sign-in |
+| `afterSignOutUrl` | `string` | `window.location.origin` | URL to redirect to after sign-out |
+| `authorizationDetails` | `AuthorizationDetail[]` | - | RFC 9396 authorization details to request on every sign-in. Authorization details passed to `signIn()` take precedence. See [Authorization Details](../../../javascript/apis/configuration#authorization-details) and [`signIn(config?)`](../thunderid-browser-client#signinconfig) |
+| `scopes` | `string[]` | `['openid', 'profile']` | OAuth 2.0 scopes to request |
+| `enablePKCE` | `boolean` | `true` | Enable PKCE for the authorization request |
+| `prompt` | `string` | - | Controls the authentication UI behavior (e.g., `"login"`, `"none"`, `"consent"`) |
+| `responseMode` | `string` | `'query'` | OAuth 2.0 response mode for the authorization request |
+| `sendCookiesInRequests` | `boolean` | `true` | Include cookies in token requests |
+| `sendIdTokenInLogoutRequest` | `boolean` | - | Include the ID token hint in the logout request |
+
+### Storage Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `storage` | `string` | `'sessionStorage'` | Storage backend: `'sessionStorage'`, `'localStorage'`, or `'browserMemory'` |
+
+### Session Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `session.silentSignIn.beforeRedirect` | `boolean` | `false` | Before `signIn()` redirects, try a silent `prompt=none` sign-in from the existing <ProductName /> session. When the session exists, the user is signed in without leaving the app. Otherwise the redirect continues. Skipped when the sign-in options set their own `prompt` |
+| `session.silentSignIn.timeout` | `number` | `10000` | How long, in milliseconds, a silent sign-in waits for a response before treating the user as signed out. Also applies to `signInSilently()` |
+| `periodicTokenRefresh` | `boolean` | `false` | Automatically refresh tokens before expiry |
+| `autoLogoutOnTokenRefreshError` | `boolean` | `false` | Sign the user out when a token refresh fails |
+
+Silent sign-in loads the authorization endpoint in a hidden iframe, so it can only find the session when the browser sends the <ProductName /> session cookie into that iframe. That requires the app to run on the same site as <ProductName />, and the application's authentication flow to maintain an SSO session. See [Single Sign-On](../../../../guides/flows/single-sign-on).
+
+### Advanced Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `applicationId` | `string` | - | UUID of the <ProductName /> application. Used for Application Branding and sign-up flow access URLs |
+| `allowedExternalUrls` | `string[]` | - | URL prefixes that the SDK may attach access tokens to when making HTTP requests |
+| `authParams` | `Record<string, string>` | - | Additional query parameters to append to every authorize request |
+
+### Backend Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `endpoints.backend` | `BackendEndpoints` | - | Hands sign-in to your application's backend, which runs the OAuth flow and keeps the tokens. The browser holds only an `HttpOnly` cookie. In this mode `baseUrl` is the backend and defaults to the application's origin. Each endpoint defaults to a path under `/api/auth`, resolved against `baseUrl` |
+| `endpoints.backend.ouSwitch` | `string` | `/api/auth/switch` | Switches the backend's session to another organization unit for [`switchOrganizationUnit()`](../thunderid-browser-client#switchorganizationunitorganizationunitid-options), without leaving the page |
+
+`switchOrganizationUnit()` sends `POST {ouSwitch}?ouId=<id>` with `{"ouId": "<id>"}` as a JSON body, so the backend can read the unit from either. Switch the session the backend holds to that organization unit and answer `200`, or refuse with an OAuth `error` in a JSON body, such as `{"error": "interaction_required"}`. A refusal that says the user has to sign in sends the browser to the `signIn` endpoint with `ouId`, unless the call sets `redirect: false`. That endpoint must bound the sign-in to the unit. Answer `401` with `{"error": "session_expired"}` when the session needs a refresh, and the SDK refreshes it once and retries. The SDK treats any other `401` as `login_required`.
+
+## Storage Backends
+
+The SDK supports three storage backends for persisting session data. Choose one based on your security and UX requirements.
+
+### Session Storage (Default)
+
+Data persists for the browser tab lifetime. Each tab maintains an independent session.
+
+```js
+await auth.initialize({
+  clientId: '<your-client-id>',
+  baseUrl: 'https://localhost:8090',
+  storage: 'sessionStorage',
+})
+```
+
+### Local Storage
+
+Data persists across tabs and browser restarts. Use when you want sessions to survive page reloads and new tabs.
+
+```js
+await auth.initialize({
+  clientId: '<your-client-id>',
+  baseUrl: 'https://localhost:8090',
+  storage: 'localStorage',
+})
+```
+
+### Browser Memory
+
+Data exists only in memory and is lost on page reload. Use for the highest security requirements where no data should persist to disk.
+
+```js
+await auth.initialize({
+  clientId: '<your-client-id>',
+  baseUrl: 'https://localhost:8090',
+  storage: 'browserMemory',
+})
+```
+
+## Full Example
+
+```js title="src/auth.js" showLineNumbers
+import { ThunderIDBrowserClient } from '@thunderid/browser'
+
+const auth = new ThunderIDBrowserClient()
+
+await auth.initialize({
+  clientId: '<your-client-id>',
+  baseUrl: 'https://localhost:8090',
+  afterSignInUrl: 'http://localhost:5173',
+  afterSignOutUrl: 'http://localhost:5173',
+  scopes: ['openid', 'profile', 'email'],
+  storage: 'sessionStorage',
+  periodicTokenRefresh: true,
+  session: {
+    silentSignIn: {beforeRedirect: true},
+  },
+})
+
+export default auth
+```

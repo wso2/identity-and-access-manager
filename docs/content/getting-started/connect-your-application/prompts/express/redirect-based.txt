@@ -1,12 +1,12 @@
 # Integrate {{productName}} Authentication in an Express Application (Inbuilt Mode)
 
 ## Context
-I have an Express application and I want to integrate {{productName}} authentication using the ThunderID Express SDK with {{productName}}-hosted sign-in pages.
+I have an Express application and I want to integrate {{productName}} authentication using the Choreo Identity and Access Manager Express SDK with {{productName}}-hosted sign-in pages.
 
 ## Requirements
 - Use `@thunderid/express` in a Node.js + Express application
 - Use `cookie-parser` and `express.json()` middleware
-- Configure ThunderID middleware with `baseUrl`, `clientId`, `clientSecret`, `afterSignInUrl`, and `afterSignOutUrl`
+- Configure Choreo Identity and Access Manager middleware with `baseUrl`, `clientId`, `clientSecret`, `afterSignInUrl`, and `afterSignOutUrl`
 - Implement `/login` with `handleSignIn()` and `/logout` with `handleSignOut()`
 - Protect a route (`/protected`) using `protect((res) => res.redirect('/login'))`
 - Add a `/me` route that returns the authenticated user profile as JSON
@@ -31,7 +31,7 @@ I have an Express application and I want to integrate {{productName}} authentica
 ## Implementation Steps
 1. Create a new project and install `express` and `cookie-parser`
 2. Install `@thunderid/express`
-3. Add `index.js` with ThunderID middleware and auth routes
+3. Add `index.js` with Choreo Identity and Access Manager middleware and auth routes
 4. Add `/protected` and `/me` routes with `protect()`
 5. Start the server with `node index.js`
 6. Validate the flow by opening `/protected`, then `/me`

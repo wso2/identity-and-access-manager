@@ -1,0 +1,303 @@
+---
+title: Token Revocation
+docType: reference
+sidebar_position: 2
+description: RFC 7009 token revocation in {{ProductName}}, from revoking a single token to invalidating every token of a grant or a user, and where each is enforced.
+---
+
+# Token Revocation
+
+**Token Revocation** ([RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009)) lets a client tell <ProductName /> that a token should stop working before it expires. <ProductName /> extends this with broader scopes, so an operational event such as a sign-out, a user deletion, an account suspension, an application deletion, a role deletion, a group deletion, a role assignment removal, a role permission removal, an action deletion, or taking a shared resource away from an organization unit can invalidate many tokens at once.
+
+Access tokens are self-contained JWTs, so a resource server that validates them locally has no way to know a token was revoked. <ProductName /> solves this with a denylist that both the authorization server and resource servers consult. The scopes below differ only in what goes on that list.
+
+## Revocation Scopes
+
+| Scope | What it invalidates | Typical trigger |
+|---|---|---|
+| **Single token** | One token, by its `jti` | A client calls `/oauth2/revoke`; a refresh token is rotated |
+| **Grant** | Every token of one token family, by its `tfid`: one authorization grant, or an application's grants in one SSO session and organization unit | Sign-out, session revocation, refresh-token replay, authorization-code replay |
+| **Subject** | Every token issued to one user, agent, or application, by its `sub` | A user, agent, or application is deleted, or suspended; a user's or agent's credential is replaced |
+| **Client** | Every token issued through one OAuth client, by its client ID | An application or agent is deleted, suspended, or has its client secret replaced |
+| **Subject and permission** | Every token issued to one user, agent, or application that carries one of the given permissions for its audience | A group whose roles grant those permissions is deleted, for each of its members, or a member is removed from it; a role stops granting a permission, for each of its holders |
+| **Permission** | Every token carrying one permission for one resource server's audience, whoever holds it | An action is deleted |
+| **Organization unit** | Every token issued in one organization unit to one user or application, through one OAuth client, or to one holder carrying one of the given permissions | A user, application, or role is unshared from the unit |
+
+A token is rejected if **any** of these matches.
+
+## Revoke a Single Token
+
+<details>
+<summary>How <ProductName /> Implements It</summary>
+
+| Aspect | Behavior |
+|---|---|
+| Endpoint | `POST /oauth2/revoke` |
+| Authentication | Required, same client authentication method as the token endpoint (see [Client Authentication Methods](../client-authentication-methods)) |
+| `token` parameter | Required. The access token or refresh token to revoke |
+| `token_type_hint` parameter | Accepted but not used internally: the server determines the token type itself |
+| Success response | HTTP 200 with an empty body, as RFC 7009 §2.2 requires |
+| Unknown or already-expired token | HTTP 200. The endpoint never reveals whether a token existed |
+| Token issued to another client | HTTP 400 with `invalid_grant` |
+| Tokens supported | Access tokens and refresh tokens |
+| Signature | Verified before anything is recorded, so a token <ProductName /> did not issue cannot be added to the denylist |
+| Expired tokens | Still revocable. Expiry is ignored on this endpoint, so an expired token can be presented to revoke the rest of its grant |
+
+</details>
+
+```bash
+curl -X POST https://{{productSlug}}.example.com/oauth2/revoke \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d "token=$ACCESS_TOKEN"
+```
+
+A successful revocation returns `200 OK` with no body.
+
+### Ownership
+
+RFC 7009 §2.1 requires the server to verify that the token was issued to the authenticated client. <ProductName /> enforces this for both token types: access tokens are matched on their `client_id` claim, and refresh tokens on their `sub` claim, which carries the owning client. A client attempting to revoke another client's token receives `invalid_grant`.
+
+## Grant-Scoped Revocation
+
+Revoking one token of a grant usually should not leave its siblings working. Five refreshes produce a chain of access and refresh tokens that all descend from the same authorization, and revoking the newest refresh token alone would leave live access tokens behind.
+
+<ProductName /> groups these into a **token family**, identified by a `tfid` claim carried on every token of the grant. When an application signs in more than once in the same SSO session and organization unit, those grants share one family, as [Where `tfid` Comes From](#where-tfid-comes-from) describes. By default, revoking any token of a family revokes the family in both directions: revoking a refresh token invalidates the access tokens issued alongside it, and revoking an access token invalidates the refresh token that would mint replacements. [What Revokes a Family](#what-revokes-a-family) below lists the setting that controls this, along with the other triggers.
+
+### Where `tfid` Comes From
+
+| Flow | Behavior |
+|---|---|
+| Authorization code, CIBA, device code | The family of the application's participant in the sign-in's session, generated when the session records the participant, which is what makes sign-out revocation possible. Later sign-ins by the same application in that SSO session and organization unit, such as from a second tab or a silent `prompt=none` request, reuse the family. Sign-out revokes all of them, and so does any trigger in [What Revokes a Family](#what-revokes-a-family) that fires for one of them, such as revoking one of their tokens or replaying a refresh token or authorization code. If the family has been revoked, the next sign-in gets a new one. A sign-in that recorded no session, for example with session tracking off, gets a new family when the grant is created, so the grant is still revocable |
+| Refresh | Copied to the new tokens, so a family survives rotation |
+| Token exchange | Copied from a subject token issued by this server, with or without an `actor_token`. Revoking the grant the subject token came from also revokes the exchanged token. A subject token with no `tfid`, or one issued by another server, gives an exchanged token with none |
+| Client credentials | No `tfid`. There is no user grant to group, so family-scoped revocation does not apply |
+
+### What Revokes a Family
+
+| Trigger | Setting | Default |
+|---|---|---|
+| A client revokes a token that carries a `tfid` | `oauth.revocation.token_family.on_explicit_revoke` | `true` |
+| A rotated-out refresh token is presented again (replay) | `oauth.revocation.token_family.on_refresh_replay` | `true` |
+| An authorization code is redeemed twice (replay) | `oauth.revocation.token_family.on_code_replay` | `true` |
+| The user signs out through RP-Initiated Logout | Always on | Not configurable |
+| A session is revoked through the session management API | Always on | Not configurable |
+
+:::note
+Refresh-token replay detection depends on rotation, since a token can only be replayed once it has been rotated out. Enable `oauth.refresh_token.renew_on_grant` to use it.
+:::
+
+Session **sign-out** and **revocation** revoke the family. Session **expiry** does not: a session that simply times out leaves its tokens valid until they expire on their own.
+
+## Subject-Scoped Revocation
+
+Some events invalidate tokens that no single client is holding, and that span more than one grant. Deleting a user is the clearest case: their tokens may be spread across several applications and devices, and nobody presents them to be revoked.
+
+For these, <ProductName /> revokes by **subject**: every token issued to that user, agent, or application is rejected, across every application and device, without anyone having to present or enumerate them. Tokens already carry `sub`, so no additional claim is needed.
+
+A token matches by its `sub` claim, which is the user's ID unless the application maps the subject to another attribute (`subjectAttribute`). A user's tokens from an application that does are not revoked by subject, so they stay valid until they expire. A revocation through the application's client ID still reaches them.
+
+### Deletion
+
+Deleting a user, an agent, or an application revokes every token issued to it by subject and terminates its sessions. This happens whichever way it is deleted, for example:
+
+- A user: from the Console, through the `DELETE /users/{id}` API, through SCIM with `DELETE /scim/v2/Users/{id}`, or through the import API.
+- An agent: from the Console, through the `DELETE /agents/{id}` API, by its owner through `DELETE /users/me/agents/{id}`, through the import API, or with its owner, for a personal agent.
+- An application: from the Console, through the `DELETE /applications/{id}` API, through Dynamic Client Registration, or through the import API.
+
+A configuration version that no longer has the user, agent, or application, applied to a gateway, deletes it too. An agent or application with an OAuth client also has what the client issued revoked, as described in [Client Deletion and Secret Regeneration](#client-deletion-and-secret-regeneration).
+
+The revocation runs as two system flows, as for a [client secret change](#client-deletion-and-secret-regeneration). The first runs before the record is removed and revokes the tokens issued up to that point. If it fails, the record is kept and the request returns an error. What the deletion removes before the record, such as its role assignments and sharing policies, may already be gone, so delete it again to finish. The second runs after the record is removed and moves the cutoff to that moment, so a token issued while the record was being removed is revoked too. If it fails, the record is already gone, so the deletion is reported as done and the failure is logged. Deleting again could not revoke anything more. A token issued while the record was being removed then stays valid until it expires.
+
+A user, agent, or application created later under the same ID, for example by rolling back to a configuration version that still has it, is a new one. The tokens issued to it are valid, except one issued in the same second as the deletion: a token's issue time is in whole seconds, so it counts as issued at the deletion.
+
+### Credential Update
+
+Changing a user's or an agent's password, or any other credential its type declares, revokes the tokens issued to it before the change and terminates its sessions. This happens whichever way the credential changes: for a user, through the `POST /users/{id}/update-credentials` API, through the `POST /users/me/update-credentials` API, through the import API, or in a recovery flow; for an agent, through the import API or in a flow that resets the agent's credentials. A self-service change revokes the token that made the request too.
+
+Only a change that replaces a credential the user or agent already holds revokes. Setting a credential for the first time, such as the password of a user an import creates, revokes nothing. Setting the value the user or agent already holds still replaces it and revokes, so a reset or recovery that keeps the password still ends a session that was taken without it. A plain import that carries the password of an existing user or agent sets it on every apply, so each apply revokes. A control plane apply, through the managed import, is the exception: it re-sends the credentials it deployed on every apply, so a value the user or agent already holds is not written and revokes nothing, and a different value revokes as a change.
+
+The revocation runs as two system flows, as for a [client secret change](#client-deletion-and-secret-regeneration). The first runs before the credential is written. A value the type refuses is reported before this flow runs, so nothing is revoked. The second runs after the write. It moves the cutoff to that moment and ends the sessions again, so a token or session issued while the credential was being written is revoked too. A token's issue time is in whole seconds, so a token issued in the same second as the change is also revoked. A token issued after that is valid.
+
+If the first flow fails, the credential stays as it was. If the second fails, the request returns an error even though the new credential is already saved, and the audit log records the change. A token or session issued while the credential was being written then stays valid until it expires, except a refresh token, which the refresh grant refuses when it was issued before the change.
+
+### Account Suspension
+
+The suspend flow revokes tokens for the target subject and ends its sessions before placing the suspension. For an application or an agent with an OAuth client, it also revokes tokens issued through that client ID, including user tokens.
+
+The revocation cutoff is the time **Validate and Plan Suspension** runs, plus `jwt.leeway`. Matching tokens issued at or before that cutoff are rejected. Unsuspending does not remove these revocation records. See [Suspend an Account](../../../account-protection/suspend-and-restore-accounts#suspend-an-account) for the administration steps.
+
+An automatic account lock revokes nothing: it refuses new sign-ins only.
+
+## Client Deletion and Secret Regeneration
+
+Removing an OAuth client revokes every token issued through its client ID, including user tokens issued to it on behalf of users, and detaches it from the sessions it took part in. Deleting an application or an agent removes its client, whichever way it is deleted, as listed under [Deletion](#deletion). So does an update that leaves an agent no inbound client settings.
+
+Updating an application or an agent with a different client secret, through the API or the import API, revokes the tokens issued through the client before the change in the same way, so a secret that leaked takes what it issued with it. An update that carries the secret the application already has changes nothing and revokes nothing, so an apply of a configuration version that carries the application's current secret revokes nothing. An apply that carries a different secret is a rotation, and revokes as one. An agent whose client authenticated without a secret is given one as its first, and nothing is revoked.
+
+The revocation runs before the change is written, and if it fails nothing is written. Once the change is written, the revocation's cutoff moves to that moment, so a token issued while the change was being written is revoked too:
+
+| Change | Revokes tokens issued up to | Effect after the change |
+|---|---|---|
+| Client removed | The removal | A client registered later under the same client ID (for example, by rolling back to a configuration version that still has it) is a new client. The tokens it issues are valid, except one issued in the same second as the removal. |
+| Client secret replaced | The new secret being written | Every token the new secret issues is valid, except one issued in the same second as the write. |
+
+Regenerating the client secret revokes in the same way, since it replaces the secret too. A control plane issues no tokens, so a regeneration there revokes nothing, and neither does one with `oauth.token_revocation.enabled` set to `false`. The Console's **Regenerate client secret** action, the `POST /applications/{id}/client-secret/regenerate` API, and the `regenerate_application_secret` MCP tool all regenerate it, and the response carries the new secret once. An agent's client secret is regenerated the same way, and revokes the tokens issued through the agent's client ID: from the Console's **Regenerate secret** action, the `POST /agents/{id}/client-secret/regenerate` API, or the `rotate_agent_credentials` MCP tool. If moving the cutoff fails once the new secret is saved, a regeneration still returns the secret, since it cannot be read again, flags the response with `revocationIncomplete: true`, and records the attempt as failed in the audit log. A token issued while the secret was being written then stays valid until it expires, unless you regenerate again.
+
+The revocation runs as two **system flows**: flows built into the <ProductName /> binary, one that runs before the change is written and one that runs after. The same flows run for every client, whether an application or an agent owns it. They are not resources: they are never stored, they cannot be edited or started through any API, and they never ask for input. A failure before the write leaves the client as it was. A failure after a client is removed is logged and the removal reported as done, since the client is gone. If the application or agent itself could not be deleted after its client was removed, deleting it again revokes what the client issued, from the client ID the application or agent still records. A failure after a secret is replaced is reported as an error. The new secret is kept, and the refresh grant already enforces it by refusing the refresh tokens issued before it. A regeneration is the exception: it returns the new secret even when the step after the write fails, as described above.
+
+## Role Deletion
+
+Deleting a role revokes the scopes it grants from the tokens its holders carry: every user, application, agent, and group member the role is assigned to, directly or through a nested group. A token that carries one of those scopes on the role's resource server is rejected. A token carrying only scopes the holder has through another role, or the same scope on another resource server, stays valid. This happens whichever way the role is deleted: from the Console or through the `DELETE /roles/{id}` API.
+
+The revocation runs before the role is removed, and if it fails, for example because a holder sits in a group nested too deep to reach, the role is not deleted. Once the role is removed, the revocation's cutoff moves to that moment, so a token issued while the role was being removed is revoked too. That includes a holder assigned the role after the revocation was planned: the removal records every assignment it takes away, and that holder's tokens are revoked with the rest. A token issued after that does not carry the role's scopes, because the role no longer exists.
+
+Like client deletion, the revocation runs as two system flows, one before the role is removed and one after. A failure after the removal is reported as an error even though the role is already gone, and a token issued during the removal stays valid until it expires. Deleting a role that no longer exists revokes nothing.
+
+The deletion is refused, and the role kept, when the revocation is too large to plan or record:
+
+| Error | Refused when | What to do |
+|---|---|---|
+| `RVS-1001` | The revocation needs more entries than `oauth.revocation.criteria.max_entries_per_change` allows (`10000` by default). It records about one entry for each holder and each scope the role grants. | Remove some of the role's assignments first, each of which revokes only that assignee's tokens, then delete the role. Or raise the limit. |
+| `GRP-1017` | A holder reaches the role through a group nested too deep to walk. | Flatten the group hierarchy so that every member is within the supported depth. |
+| `ROL-1017` | The server reads roles from both files and the database, and the role has more assignments than it can read in that mode. | Remove some of the role's assignments first, then delete the role. |
+
+## Group Deletion
+
+Deleting a group revokes the scopes its members hold through it: the permissions of the roles assigned to the group, or to a group that contains it. Members of nested groups are covered too. Each member's tokens that carry those scopes are rejected, and then the group, its role assignments, and its memberships in other groups are removed. This happens whichever way the group is deleted: from the Console, through the `DELETE /groups/{id}` API, through the import API, or when a configuration version without the group is applied to a gateway.
+
+The revocation runs as two system flows. The first, which only a group deletion runs, runs before anything is removed and revokes the tokens issued up to that point. The group's role assignments and its memberships in other groups are then removed, which takes away what granted those scopes. The second is the same flow a [client deletion](#client-deletion-and-secret-regeneration) runs; it moves the cutoff to that moment, so a token issued while the assignments were being removed is revoked too, and only then is the group deleted. If any step fails, the group is left in place and the request returns an error; tokens already revoked stay revoked, and deleting the group again completes the removal. If the second flow is the step that failed, the role assignments are already gone, so the retry has nothing left to revoke: a token issued while the first attempt was removing them stays valid until it expires. A member that still holds a scope some other way gets it again in a new token.
+
+The deletion is refused, and the group kept, when the revocation cannot be planned:
+
+| Error | Refused when | What to do |
+|---|---|---|
+| `GRP-1017` | The group's members are nested too deep to walk. | Flatten the group hierarchy so that every member is within the supported depth. |
+| `RVS-1001` | The revocation needs more entries than `oauth.revocation.criteria.max_entries_per_change` allows (`10000` by default). It records about one entry for each member and each scope the group's roles grant, so 1000 members with a role of 11 scopes are refused. | Remove some of the group's members or role assignments first, then delete the group. Or raise the limit. |
+
+## Group Membership Removal
+
+Removing a member from a group revokes the tokens the member carries with the permissions of the roles assigned to the group, including the roles assigned to the groups that contain it. When the member is itself a group, the tokens of its members are revoked, including those of a user who is also a direct member of the group and so keeps the permissions. A token that carries any of those permissions is revoked, even when it also carries other permissions. Tokens that carry none of them are left alone. This happens whichever way the member is removed: from the Console or through the `POST /groups/{id}/members/remove` API. Removing a user or group that is not a member changes nothing and revokes nothing.
+
+The revocation runs as two system flows, as for a [client deletion](#client-deletion-and-secret-regeneration): one before the removal is written, and one after it that moves the revocation's cutoff to the moment of the removal, so a token issued while the member was being removed is revoked too. A failure before the write leaves every membership as it was, but tokens already revoked for it stay revoked, so retry the removal. A failure after it is reported as an error even though the member is already removed. In that case a token issued between the first flow's cutoff and the removal stays valid, and retrying does not revoke it, because the member is no longer in the group and the removal does nothing. Revoke such tokens separately, or wait for them to expire.
+
+## Role Assignment Removal
+
+Removing a role from a user, group, agent, or application revokes the tokens that assignee carries with the role's permissions, and then removes the assignment. For a group, it revokes those tokens for every member of the group. This happens whichever way the assignment is removed: from the Console, or through the `POST /roles/{id}/assignments/remove` API. A token that carries none of the role's permission scopes is not affected.
+
+The revocation covers every scope the role grants, so a token carrying one of them is revoked even when the assignee also holds that scope through another role. A new token gets that scope again, because the other role still grants it.
+
+Removing an assignment the role does not have changes nothing and revokes nothing. Removing a direct assignment that a sharing policy also mandates revokes nothing either, because the assignee keeps the role through the mandate.
+
+The revocation runs as two system flows. The first, which only an assignment removal runs, runs before each assignment is removed and revokes the tokens issued up to that point. The second is the same flow a [client deletion](#client-deletion-and-secret-regeneration) runs; once the removal is written it moves the cutoff past it, so a token issued while the removal ran is revoked too. If a first flow fails, no assignment is removed. When a request names several assignees, the tokens that the earlier assignees' first flows already revoked stay revoked even though no assignment is removed. If a second flow fails, the request returns an error even though the assignments are already removed. A token issued after the removal is valid, so assigning the role again restores the assignee's access for the tokens it requests from then on.
+
+The removal is refused, and every assignment kept, when the request names too many assignments or the revocation of a group assignment cannot be planned:
+
+| Error | Refused when | What to do |
+|---|---|---|
+| `ROL-1042` | The request names more than 100 assignments. | Split the removal into requests of at most 100 assignments each. |
+| `GRP-1017` | The group's members are nested too deep to walk. | Flatten the group hierarchy so that every member is within the supported depth. |
+| `RVS-1001` | The revocation needs more entries than `oauth.revocation.criteria.max_entries_per_change` allows (`10000` by default). It records about one entry for each member of the group and each scope the role grants. | Remove some of the group's members first, then remove the assignment. Or raise the limit. |
+
+## Role Permission Removal
+
+Updating a role so that it no longer grants a permission revokes the tokens its holders carry with that permission, for every user, agent, group member, and application the role is assigned to. A token that carries only permissions the role still grants keeps working. This happens whichever way the role is updated: from the Console, through the `PUT /roles/{id}` API, through the import API, or when a configuration version with fewer permissions for the role is applied to a gateway. An update that drops no permission, such as one that carries the permissions the role already has or only adds new ones, revokes nothing.
+
+The revocation runs as two system flows, as an application change does. The first runs before the role is updated and revokes the tokens issued up to that point. If it fails, the role is left as it was. The second runs after the update is written and moves the cutoff to that moment, so a token issued with the dropped permission while the update was being written is revoked too. If it fails, the request returns an error even though the update is already saved.
+
+When the server reads roles from both files and the database, an update that drops a permission from a role with more assignments than it can read in that mode is refused with `ROL-1017`, and the role is left as it was. Remove some of the role's assignments first, each of which revokes only that assignee's tokens, then update the role.
+
+The role permission removal administration flow (`default-role-permission-removal-flow`), its `rolePermissionRemovalFlow` server configuration entry, and the `role_permission_removal` mode of the Role executor are removed, since every way of updating a role now revokes on its own. Drop any `rolePermissionRemovalFlow` entry from the `flow` server configuration, delete the stored `default-role-permission-removal-flow` from a deployment bootstrapped before this change (`DELETE /flows/{id}`, or from the Console's flows page), and update roles through the Console or `PUT /roles/{id}`. A custom flow that uses the removed executor mode no longer loads.
+
+## Action Deletion
+
+Deleting an action revokes every token that carries the action's permission for the resource server's audience, whoever holds it, and then removes the action. This happens whichever way the action is deleted: from the Console, or through the `DELETE /resource-servers/{id}/actions/{actionId}` or `DELETE /resource-servers/{id}/resources/{resourceId}/actions/{actionId}` API. Deleting an action that does not exist revokes nothing.
+
+The revocation runs as two system flows, as for [client deletion](#client-deletion-and-secret-regeneration): one before the action is removed and one after. A failure before the write leaves the action as it was. Once the removal is committed, the second flow moves the cutoff to the time it runs, so a token issued while the action was being removed is revoked too. If that second flow fails, the failure is reported as an error, but the action is already removed: the tokens the first flow revoked stay revoked, and deleting the action again finds nothing to delete and revokes nothing more. No API reruns the second flow or revokes a permission on its own, so a token issued while the action was being removed stays valid until it expires, unless it is revoked through `/oauth2/revoke`.
+
+Action deletion has no administration flow. The `actionDeletionFlow` server configuration entry, its `default-action-deletion-flow` default, and the **Delete Action** executor (`ActionDeletionExecutor`) are removed, so a custom flow that used them no longer runs. Drop any `actionDeletionFlow` entry from the `flow` server configuration, delete the stored `default-action-deletion-flow` from a deployment bootstrapped before this change (`DELETE /flows/{id}`, or from the Console's flows page), remove the executor from custom flows, and delete actions from the Console or through the API above.
+
+## Unsharing
+
+Taking a shared user, application, or role away from an organization unit revokes what was issued for it in that unit. A sharing policy takes a resource away from a unit when an edit stops naming the unit or excludes it, when the policy is deleted, or when an import changes or removes the policy. A unit also loses the resource when the reshare that reached it goes with the policy above it. This happens whichever way the policy changes: from the Console, through the `sharing-policies` API of the user, application, or role, or through the import API.
+
+| Resource | What is revoked in the unit that loses it |
+|---|---|
+| **User** | Every token issued to the user in that unit |
+| **Application** | Every token issued to it, or through its OAuth client, in that unit |
+| **Role** | Every token issued in that unit to someone who held the role through an assignment made there, directly or through a group, when the token carries one of the role's permissions. That includes a holder assigned the role there after the revocation was planned: the change records every assignment it takes away in the unit, and that holder's tokens are revoked with the rest. |
+
+A user's tokens and a role holder's tokens match by their `sub` claim, as for [subject-scoped revocation](#subject-scoped-revocation). A user's tokens from an application that maps the subject to another attribute (`subjectAttribute`) are not revoked when the user or a role is unshared, and stay valid until they expire. Unsharing that application still revokes them through its client ID.
+
+A user share that stops mandating a role in a unit, while the user stays shared there, revokes the role's permissions in that unit: every token issued there to the user that carries one of them. A user who still holds the role in that unit through a direct assignment, or through another share's mandate, keeps it, and nothing is revoked. A user who holds it there only through a group has those tokens revoked anyway, as for [role assignment removal](#role-assignment-removal); a new token gets the permissions again. A change that drops several mandates of the role for the user revokes once the last of them goes.
+
+Tokens issued in a unit that keeps the resource, and in the unit that owns it, stay valid. A change that takes the resource away from no unit, such as sharing it with more units or changing only what a unit may do with it, revokes nothing. Deleting the resource itself revokes everywhere, as described in [Deletion](#deletion) and [Role Deletion](#role-deletion).
+
+When the Console changes how a policy reaches its units, for example from named units to all child units or the other way round, it deletes the policy and creates a new one. Tokens issued in every unit the old policy reached are revoked, including the units the new policy reaches too.
+
+The revocation runs as two system flows, as for [client deletion](#client-deletion-and-secret-regeneration): for a user or an application, once for all the units it loses; for a role, once for each unit, so the entry limit below holds for each unit. The first runs before the policy is changed and revokes the tokens issued up to that point. The second runs after the change is written and moves the cutoff to that moment, so a token issued while the change was being written is revoked too. A change that takes the resource away from no unit runs no flow and is written once.
+
+A change the API refuses before any flow runs, such as one based on a stale policy version, revokes nothing. If a first flow fails, or the change is refused after the first flows ran, the policy is left as it was, but what the earlier first flows revoked stays revoked, as for [role assignment removal](#role-assignment-removal). Retry the change to complete it. If a second flow fails, the request returns an error even though the change is already saved, and the other second flows still run. Retrying does not revoke more: a retried delete finds no policy, and a retried edit is refused on its version. A token issued in the units that flow covers while the change was being written stays valid until it expires.
+
+The change is refused, and the policy kept, when the revocation cannot cover it:
+
+| Error | Refused when | What to do |
+|---|---|---|
+| `USR-1032`, `APP-1054`, or `ROL-1024` from the API; `SHR-1032` from an import | The resource's sharing changed while its revocation ran, so the change would take the resource away from a unit the revocation did not cover. | Retry the change. |
+| `RVS-1001` | Unsharing a role needs more entries in one unit than `oauth.revocation.criteria.max_entries_per_change` allows (`10000` by default). It records about one entry for each holder in the unit and each scope the role grants. | Remove some of the role's assignments in that unit first, then change the policy. Or raise the limit. |
+| `GRP-1017` | A holder reaches the role in that unit through a group nested too deep to walk. | Flatten the group hierarchy so that every member is within the supported depth. |
+| `ROL-1017` | The server reads roles from both files and the database, and the role has more assignments than it can read in that mode. | Remove some of the role's assignments first, then change the policy. |
+
+Unsharing does not revoke in these cases:
+
+- **A token that states no unit.** Only a token that states the unit it was issued in can be revoked this way. A user's access token states it in its `ouId` claim when the application lists `ouId` in its access token's user attributes, and an application's own token when the application lists it in the client attributes. A refresh token takes its unit from the access token it was issued with. A token issued by token exchange, a device secret exchange included, states its unit under the same rule. A token that states no unit stays valid until it expires, so list `ouId` in both attribute lists of every application used across organization units.
+- **A declared policy.** A policy declared in a resource file changes only when the file does, so editing it and restarting takes the resource away without revoking anything.
+- **A moved organization unit.** Moving a unit under another parent can take a resource away from it, and revokes nothing.
+- **A control plane.** A control plane issues no tokens. A sharing change made there revokes on each data plane once it applies the configuration version that carries the change.
+
+## Where Revocation Is Enforced
+
+Revocation is checked at two independent points, and they do not become consistent at the same speed.
+
+| Enforcement point | What it covers | Freshness |
+|---|---|---|
+| **Authorization server** | Introspection, the refresh grant, token exchange, and internal validation | **Immediate.** Reads the denylist directly |
+| **Resource server** | Requests to <ProductName />'s own protected APIs | **Eventually consistent.** Serves an in-memory snapshot refreshed on an interval |
+
+An endpoint that also serves callers without a token handles a revoked token the same way as an expired one. It reads the same snapshot as the protected APIs, so the same delay applies.
+
+:::note
+A revoked token normally stops being accepted by a resource server within `server.security.token_revocation.sync_interval_seconds` (60 seconds by default). For an immediate answer, call [Token Introspection](../token-introspection), which reads current state. Lower the sync interval to shorten the delay, at the cost of more frequent database reads.
+:::
+
+Authorization-server enforcement **fails closed**. If the denylist cannot be read, token validation fails rather than assuming the token is good. Resource-server enforcement keeps serving its last good snapshot across a transient refresh failure.
+
+Resource-server enforcement covers services that share this deployment's database. An external resource server with no access to it should use [Token Introspection](../token-introspection) instead.
+
+## Configuration
+
+Revocation behavior on the authorization server, part of [OAuth Configuration](../../../../deployment/configuration#oauth-configuration):
+
+| Setting | Default | Description |
+|---|---|---|
+| `oauth.token_revocation.enabled` | `true` | Enables revocation on the authorization server: the `/oauth2/revoke` endpoint, the implicit triggers below, and the check that rejects revoked tokens during introspection, the refresh grant, and token exchange. Setting it to `false` turns off all of them, not just the endpoint |
+| `oauth.revocation.token_family.on_explicit_revoke` | `true` | Revoking a token also revokes its token family |
+| `oauth.revocation.token_family.on_refresh_replay` | `true` | A replayed refresh token revokes its token family. Requires `oauth.refresh_token.renew_on_grant` |
+| `oauth.revocation.token_family.on_code_replay` | `true` | A replayed authorization code revokes the token family issued from it |
+| `oauth.refresh_token.renew_on_grant` | `false` | Issues a new refresh token on each grant. Required for rotation and replay detection |
+| `oauth.refresh_token.revoke_previous_on_renew` | `true` | Revokes the consumed refresh token after rotation, making refresh tokens single-use |
+
+Revocation enforcement on resource-server requests, part of [Security Configuration](../../../../deployment/configuration#security-configuration):
+
+| Setting | Default | Description |
+|---|---|---|
+| `server.security.token_revocation.enabled` | `true` | Enforces revocation on requests to protected APIs |
+| `server.security.token_revocation.source` | `db` | Where the revocation snapshot is read from. `db` is the only supported value |
+| `server.security.token_revocation.sync_interval_seconds` | `60` | How often the snapshot refreshes, which sets the normal propagation delay before a revoked token stops being accepted |
+
+## Related Guides
+
+- [Token Introspection](../token-introspection), for checking revocation state immediately
+- [Refresh Token](../refresh-token), for rotation and its relationship to replay detection
+- [RP-Initiated Logout](../rp-initiated-logout), which revokes the session's token family
+- [Token Exchange](../token-exchange), for how exchanged tokens inherit or escape a family
+- [Configuration](../../../../deployment/configuration), for where these settings live

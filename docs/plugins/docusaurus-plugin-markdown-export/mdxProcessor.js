@@ -88,7 +88,7 @@ function removeImports(content) {
 function replacePlaceholders(content) {
   let result = content;
   result = result.replace(/\{\{ProductName\}\}/g, PRODUCT_NAME);
-  result = result.replace(/\{\{productSlug\}\}/g, PRODUCT_NAME.toLowerCase());
+  result = result.replace(/\{\{productSlug\}\}/g, productConfig.project.slug);
   result = result.replace(/\{\{ConsoleUrl\}\}/g, CONSOLE_URL);
   result = result.replace(/\{\{WayFinderSampleUrl\}\}/g, WAYFINDER_SAMPLE_URL);
   result = result.replace(/\{\{WayFinderMailUrl\}\}/g, WAYFINDER_MAIL_URL);

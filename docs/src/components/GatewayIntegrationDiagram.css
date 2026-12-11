@@ -85,17 +85,13 @@
   fill: var(--ifm-font-color-base);
 }
 
-/* Logo icon colours */
-.sts-diagram__idp-logo-dark {
-  fill: #05213f;
+/* Logo mark colour */
+.sts-diagram__idp-logo {
+  fill: #000000;
 }
 
-.sts-diagram__idp-logo-accent {
-  fill: #3688ff;
-}
-
-[data-theme='dark'] .sts-diagram__idp-logo-dark {
-  fill: rgba(255, 255, 255, 0.75);
+[data-theme='dark'] .sts-diagram__idp-logo {
+  fill: #ffffff;
 }
 
 /* Text styles */

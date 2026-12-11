@@ -67,7 +67,6 @@ const sidebars: SidebarsConfig = {
       collapsible: false,
       className: 'sidebar-section',
       items: [
-        {type: 'doc', id: 'getting-started/get-thunderid', label: 'Get ThunderID'},
         {type: 'html', value: 'What are you building?', className: 'sidebar-connect-label'},
         {
           type: 'category',

@@ -35,8 +35,7 @@ const PROMPT_ROOT_SEGMENT = 'prompts';
 
 const VERSION_ROOTS = [
   {sourceDir: join(__dirname, '..', 'content'), versionPath: 'next'},
-  {sourceDir: join(__dirname, '..', 'versioned_docs', 'version-v1.1.x'), versionPath: 'v1.1.x'},
-  {sourceDir: join(__dirname, '..', 'versioned_docs', 'version-v1.0.x'), versionPath: 'v1.0.x'},
+  {sourceDir: join(__dirname, '..', 'versioned_docs', 'version-stsrelease-8.0-2026.12.x'), versionPath: 'stsrelease-8.0-2026.12.x'},
 ];
 
 const STATIC_DOCS_DIR = join(__dirname, '..', 'static', 'docs');

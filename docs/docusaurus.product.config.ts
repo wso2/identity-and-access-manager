@@ -18,27 +18,22 @@ export interface DocusaurusProductConfig {
   project: {
     emoji: string;
     name: string;
+    /** Lowercase identifier for commands, hostnames and resource names ({{productSlug}}). */
+    slug: string;
     description: string;
     source: {
       github: {
         name: string;
         fullName: string;
         url: string;
-        discussionsUrl: string;
         issuesUrl: string;
         releasesUrl: string;
         editUrls: {
-          blog: string;
           content: string;
         };
         owner: {
           name: string;
         };
-      };
-    };
-    community: {
-      discord: {
-        channelUrl: string;
       };
     };
   };
@@ -70,28 +65,22 @@ export interface DocusaurusProductConfig {
 const DocusaurusProductConfig = {
   project: {
     emoji: '⚡',
-    name: 'ThunderID',
+    name: 'Choreo Identity and Access Manager',
+    slug: 'thunderid',
     description: 'Open Source Auth for Modern Apps and AI Agents',
     source: {
       github: {
-        name: 'thunderid',
-        fullName: 'thunder-id/thunderid',
-        url: 'https://github.com/thunder-id/thunderid',
-        discussionsUrl: 'https://github.com/thunder-id/thunderid/discussions',
-        issuesUrl: 'https://github.com/thunder-id/thunderid/issues',
-        releasesUrl: '/releases',
+        name: 'identity-and-access-manager',
+        fullName: 'wso2/identity-and-access-manager',
+        url: 'https://github.com/wso2/identity-and-access-manager',
+        issuesUrl: 'https://github.com/wso2/identity-and-access-manager/issues',
+        releasesUrl: 'https://github.com/wso2/identity-and-access-manager/releases',
         editUrls: {
-          blog: 'https://github.com/thunder-id/thunderid/tree/main/blog/',
-          content: 'https://github.com/thunder-id/thunderid/tree/main/docs/',
+          content: 'https://github.com/wso2/identity-and-access-manager/tree/main/docs/',
         },
         owner: {
-          name: 'thunderid',
+          name: 'wso2',
         },
-      },
-    },
-    community: {
-      discord: {
-        channelUrl: 'https://discord.com/channels/905194001349627914/1562155954521374752',
       },
     },
   },

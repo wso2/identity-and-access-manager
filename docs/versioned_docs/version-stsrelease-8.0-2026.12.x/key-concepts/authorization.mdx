@@ -1,0 +1,56 @@
+---
+title: Authorization
+docType: concept
+sidebar_position: 4
+description: Understand how access to resources is controlled through permissions, roles, and audience-restricted tokens.
+---
+
+# Authorization
+
+<ProductName /> controls what authenticated users and applications can access through a layered authorization model built on resource servers, permissions, and roles.
+
+## Resource Servers and Permissions
+
+A resource server represents an API or service that defines a set of permissions. Permissions are structured strings derived from a hierarchy of resources and actions. For example, a booking API resource server might define permissions like `reservations:create` and `reservations:view`.
+
+Each resource server has a required `identifier` and a configurable `delimiter` that separates hierarchy levels. Permission strings are built from the resource and action handles joined by the delimiter; they are not prefixed by the resource server. When the identifier is an absolute URI, the resource server is used in RFC 8707 resource indicator flows, and the identifier becomes the audience claim value in access tokens.
+
+See [Manage Resource Servers](../../guides/resource-servers) for setup instructions.
+
+## Audience-Restricted Tokens (RFC 8707)
+
+When a client includes the `resource` parameter in an OAuth 2.0 request, <ProductName /> issues an access token whose `aud` (audience) claim targets the specified resource server. The receiving resource server verifies the `aud` claim to confirm the token was intended for it.
+
+This mechanism prevents a token issued for one service from being reused at another. Each access token targets exactly one resource server. Requested scopes are filtered to only those defined on the targeted resource server, and app or agent tokens are further limited to permissions assigned to the issuing app or agent.
+
+See [Resource Indicators](../../guides/protocols/oauth-oidc/resource-indicators) for usage details.
+
+## Fine-Grained Authorization with Authorization Details
+
+Scopes grant standing permissions such as `payments:read`. Some decisions concern one transaction and the values in it, such as a payment of 120.50 EUR to a named creditor, or read access to two specific accounts. For these, a client sends **authorization details** ([RFC 9396](https://datatracker.ietf.org/doc/html/rfc9396)): a JSON array of objects, each with a `type` and the fields of one authorization.
+
+Each `type` is registered in <ProductName /> as an authorization details type, shown as **Intents** in the Console. The type's schema decides which fields a client may send, and its policy decides which fields the user or the client may later lower or remove. A type can name a processor, the resource owner's own system, which approves or refuses each requested detail and can fill in fields such as a debtor account. In a sign-in, the user then sees each detail on the consent screen and approves or denies it. With the client credentials grant, the processor decides alone.
+
+Authorization details sit alongside scopes and resource servers rather than replacing them:
+
+- A token that carries authorization details is bound to one resource server, the same way as a token with permission scopes, so its `aud` names the API that enforces the details.
+- The access token carries the approved details in its `authorization_details` claim, which the resource server reads to enforce the exact values approved.
+- A type marked for reuse lets an earlier approval stand for later requests and refreshes; a one-off type, such as a single payment, needs approval every time and is not renewed on refresh.
+
+See [Rich Authorization Requests](../../guides/protocols/oauth-oidc/rich-authorization-requests) for the protocol details and [Intents](../../guides/intents) to register types.
+
+## Federated Attribute Mapping
+
+A connection to an external identity provider can map the attribute values it asserts, such as group membership, onto local roles, groups, or permissions, so a federated identity's standing at the provider decides its local access without an administrator assigning it by hand. Under **Override all** and **Session only**, access also follows the provider when someone changes teams or leaves; under **No sync**, the groups and roles stored when the account was created stay until an administrator changes them. The mapping applies consistently wherever the identity's attributes are read: at sign-in, when a token from that connection is exchanged, and when an identity assertion it issued is presented. Mapped permissions apply on every sign-in. Mapped groups and roles follow the connection's groups and roles [sync mode](../../guides/identity-providers/add-oidc-provider#sync): under **No sync** they're stored when a sign-in creates the account, under **Override all** they replace the direct assignments the sync can change, and under **Session only** they're held for the session without being stored.
+
+The mapping still applies when no local record exists at all, such as a partner-organization user who has never signed in directly: <ProductName /> reads the attributes the provider asserts and applies the configured mapping without creating an account. When a sign-in creates the account, the mapping's groups and roles are written to it, unless the connection's groups and roles sync is **Session only** or their type uses the `declarative` [store mode](../../deployment/configuration#store-modes), in which case they apply to the session and tokens only. Either way, a new hire's access is correct from day one instead of pieced together on the fly.
+
+Where an organization already runs a policy decision point over conditions the role model does not represent, such as role, region, and clearance evaluated together, <ProductName /> can delegate the access decision itself to that engine instead of deciding with its own role model. See [Policy Decision Point](../../guides/protocols/authzen/pdp).
+
+The same mapping also decides an agent's access when it acts on a federated identity's behalf; see [Act for a User](../../use-cases/ai-agents/solve-acts-for-user) for how that token is bounded. A token never carries more than the identity is authorized for and, where consent applies, more than the person consented to, and each connection grants only what it is configured to grant, so an organization using several providers can trust each one differently.
+
+See [Add an OIDC Identity Provider](../../guides/identity-providers/add-oidc-provider#authorization-mapping) to configure it.
+
+## Scope Filtering
+
+<ProductName /> validates requested scopes against the targeted resource server's permission set. Scopes not defined on the resource server are silently removed from the issued token. OpenID Connect standard scopes (`openid`, `profile`, `email`, `address`, `phone`) and any custom scopes defined in the application's `scope_claims` mapping are not subject to resource server filtering. The application's mapping decides what each of those scopes releases: a scope it maps returns exactly the claims listed, and a standard scope it leaves unmapped falls back to the standard claim set. A custom scope the application does not map is not granted, since it has no fallback to inherit.

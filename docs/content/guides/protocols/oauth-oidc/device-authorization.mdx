@@ -17,7 +17,7 @@ The device client keeps the `device_code` secret and displays the `user_code` an
 sequenceDiagram
     autonumber
     participant D as Device client
-    participant AS as ThunderID
+    participant AS as Choreo Identity and Access Manager
     participant U as User
     participant B as Browser
     D->>AS: POST /oauth2/device-authorize

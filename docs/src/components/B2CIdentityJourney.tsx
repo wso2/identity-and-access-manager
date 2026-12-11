@@ -1699,7 +1699,7 @@ const solutionPatternDetails: UseCaseBuildingBlockDetail[] = [
     title: 'Redirect-Based',
     icon: solutionPatternNodes[0].icon,
     why:
-      'ThunderID hosts the identity screens. Your app redirects users there and gets them back signed in.',
+      'Choreo Identity and Access Manager hosts the identity screens. Your app redirects users there and gets them back signed in.',
   },
   {
     id: 'app-native',
@@ -1707,7 +1707,7 @@ const solutionPatternDetails: UseCaseBuildingBlockDetail[] = [
     title: 'App-Native',
     icon: solutionPatternNodes[1].icon,
     why:
-      'Your app renders every screen, but ThunderID owns the journey — step ordering, branching, and policy stay on the server.',
+      'Your app renders every screen, but Choreo Identity and Access Manager owns the journey — step ordering, branching, and policy stay on the server.',
   },
   {
     id: 'direct-api',
@@ -1715,7 +1715,7 @@ const solutionPatternDetails: UseCaseBuildingBlockDetail[] = [
     title: 'Direct API',
     icon: solutionPatternNodes[2].icon,
     why:
-      "Your app calls ThunderID's primitive APIs directly — low-level, single-purpose operations with no hosted pages and no journey to configure. You decide what to call, when to call it, and what to do with the result.",
+      "Your app calls Choreo Identity and Access Manager's primitive APIs directly — low-level, single-purpose operations with no hosted pages and no journey to configure. You decide what to call, when to call it, and what to do with the result.",
   },
 ];
 
@@ -1978,10 +1978,10 @@ const solutionArchitectureStages: SolutionArchitectureStage[] = [
       {
         id: 'redirect',
         label: 'Redirect-based',
-        description: 'ThunderID hosts the screens and controls the identity journey.',
+        description: 'Choreo Identity and Access Manager hosts the screens and controls the identity journey.',
         graphic: {
           left: 'Your app',
-          center: 'Hosted ThunderID journey',
+          center: 'Hosted Choreo Identity and Access Manager journey',
           right: 'Signed-in user',
           notes: ['Sign-in, sign-up, recovery, consent', 'Tokens return to the app', 'Fastest secure path'],
         },
@@ -1989,10 +1989,10 @@ const solutionArchitectureStages: SolutionArchitectureStage[] = [
       {
         id: 'app-native',
         label: 'App-native',
-        description: 'Your application renders screens while ThunderID controls journey policy.',
+        description: 'Your application renders screens while Choreo Identity and Access Manager controls journey policy.',
         graphic: {
           left: 'App screens',
-          center: 'ThunderID journey state',
+          center: 'Choreo Identity and Access Manager journey state',
           right: 'Next step or tokens',
           notes: ['Custom UI', 'Server-controlled branching', 'SDK-driven flow calls'],
         },
@@ -2018,11 +2018,11 @@ const solutionArchitectureStages: SolutionArchitectureStage[] = [
     options: [
       {
         id: 'managed-directory',
-        label: 'ThunderID user store',
-        description: 'ThunderID owns the canonical consumer user record.',
+        label: 'Choreo Identity and Access Manager user store',
+        description: 'Choreo Identity and Access Manager owns the canonical consumer user record.',
         graphic: {
           left: 'Consumers',
-          center: 'ThunderID user store',
+          center: 'Choreo Identity and Access Manager user store',
           right: 'Application profile',
           notes: ['Directly managed users', 'Recovery and profile features', 'Simple operating model'],
         },
@@ -2041,7 +2041,7 @@ const solutionArchitectureStages: SolutionArchitectureStage[] = [
       {
         id: 'mixed',
         label: 'Mixed model',
-        description: 'Some users live in ThunderID while other users come from external sources.',
+        description: 'Some users live in Choreo Identity and Access Manager while other users come from external sources.',
         graphic: {
           left: 'Local and external users',
           center: 'Account linking',
@@ -2074,7 +2074,7 @@ const solutionArchitectureStages: SolutionArchitectureStage[] = [
         description: 'Back refresh and session behavior with revocable server-side records.',
         graphic: {
           left: 'Application session',
-          center: 'ThunderID session record',
+          center: 'Choreo Identity and Access Manager session record',
           right: 'Revocable access',
           notes: ['Sign out everywhere', 'Fast revocation', 'Session lookup'],
         },
@@ -2105,7 +2105,7 @@ const solutionArchitectureStages: SolutionArchitectureStage[] = [
         graphic: {
           left: 'Configuration files',
           center: 'Deployment pipeline',
-          right: 'ThunderID tenants',
+          right: 'Choreo Identity and Access Manager tenants',
           notes: ['Review and rollback', 'Environment values', 'Drift detection'],
         },
       },
@@ -2385,7 +2385,7 @@ export function B2CIdentitySourcesDataGraphic() {
               </Box>
               <span>
                 <strong>Product-managed directory</strong>
-                <span>ThunderID owns the canonical user record</span>
+                <span>Choreo Identity and Access Manager owns the canonical user record</span>
               </span>
             </li>
             <li>
@@ -2500,7 +2500,7 @@ export function B2CSolutionPatternsExplorer() {
               sx={uiOwner === 'thunderid' ? solutionChooserOptionActiveSx : solutionChooserOptionSx}
               onClick={() => selectUiOwner('thunderid')}
             >
-              ThunderID
+              Choreo Identity and Access Manager
             </Box>
             <Box
               component="button"
@@ -2526,7 +2526,7 @@ export function B2CSolutionPatternsExplorer() {
               sx={journeyOwner === 'thunderid' ? solutionChooserOptionActiveSx : solutionChooserOptionSx}
               onClick={() => setJourneyOwner('thunderid')}
             >
-              ThunderID
+              Choreo Identity and Access Manager
             </Box>
             <Box
               component="button"

@@ -1,7 +1,7 @@
 # Integrate {{productName}} Authentication in Vanilla JavaScript Application
 
 ## Context
-I have a vanilla JavaScript application and I want to integrate {{productName}}'s authentication system using the ThunderID Browser SDK with {{productName}}-hosted login pages.
+I have a vanilla JavaScript application and I want to integrate {{productName}}'s authentication system using the Choreo Identity and Access Manager Browser SDK with {{productName}}-hosted login pages.
 
 ## Requirements
 - Use @thunderid/browser SDK for authentication
@@ -54,4 +54,4 @@ I have a vanilla JavaScript application and I want to integrate {{productName}}'
 7. Add event listeners for sign-in and sign-out buttons
 8. Run the development server: `npm run dev`
 
-Please provide complete, working code with proper configuration for {{productName}} authentication using the ThunderID Browser SDK.
+Please provide complete, working code with proper configuration for {{productName}} authentication using the Choreo Identity and Access Manager Browser SDK.

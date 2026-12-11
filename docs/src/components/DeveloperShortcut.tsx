@@ -344,7 +344,7 @@ export default function DeveloperShortcut({
                 <Download size={14} />
               </Box>
               <Typography sx={{color: 'text.secondary', fontSize: '0.875rem'}}>
-                Just want ThunderID running?
+                Just want Choreo Identity and Access Manager running?
               </Typography>
               <Box
                 component={Link}
@@ -357,7 +357,7 @@ export default function DeveloperShortcut({
                   '&:hover': {textDecoration: 'underline'},
                 }}
               >
-                Get ThunderID →
+                Get Choreo Identity and Access Manager →
               </Box>
             </Box>
           </Box>

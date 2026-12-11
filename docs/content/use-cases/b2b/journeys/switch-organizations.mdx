@@ -33,7 +33,7 @@ sequenceDiagram
   autonumber
   participant user as Consultant
   participant app as Wayfinder (SDK)
-  participant tid as ThunderID
+  participant tid as Choreo Identity and Access Manager
   user->>app: Picks Initech in the switcher
   alt The session holds a device secret
     app->>tid: Exchanges it at /ou/{initech-id}/oauth2/token

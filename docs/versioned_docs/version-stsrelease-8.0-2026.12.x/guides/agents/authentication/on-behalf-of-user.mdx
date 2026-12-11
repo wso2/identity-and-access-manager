@@ -1,0 +1,235 @@
+---
+title: Agent Access on Behalf of Users
+docType: guide
+sidebar_position: 7
+persona: iam
+description: Configure an agent in {{ProductName}} to act on behalf of a user with sign-in, Device Code, out-of-band approval, or token exchange.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import diagramStyles from '@site/src/components/AgentDiagram.module.css';
+
+# Agent Access on Behalf of Users
+
+An agent can hold an access token that represents a user instead of itself. The token names the user in the `sub` claim, and on the sign-in, Device Code, exchange, and ID-JAG redemption paths it also names the agent in the `act` (actor) claim, so a resource sees both the user who authorized the action and the agent that carried it out. <ProductName /> issues these tokens once the agent is extended to act on behalf of a user.
+
+<div className={diagramStyles.diagram}>
+
+```mermaid
+%%{init: {"flowchart": {"padding": 30}}}%%
+flowchart LR
+    signin[User sign-in] --> token["User access token<br/>sub = user<br/>act = agent"]:::accent
+    approval[Backchannel approval] --> token
+    exchange[Token exchange] --> token
+    class signin ic-user
+    class approval ic-check
+    class exchange ic-flow
+    class token ic-token
+```
+
+</div>
+
+Select the path based on whether the user can sign in now, must approve on another device, or already has a token. These paths run after agent onboarding.
+
+## Extend the agent to act for a user
+
+An agent created through an [OBO onboarding flow](../../manage-agents#configure-onboarding-for-agents-that-act-on-behalf-of-users) already has delegated mode and the administrator-selected redirect URIs, login flow, and user type. Onboarding is an Administration flow; the user sign-in flow runs later when a user accesses the agent.
+
+To extend an existing own-identity agent, configure it in the Console as follows:
+
+1. On the **Advanced** tab, under **Operating mode**, turn on the **Delegated mode** toggle. The agent keeps acting on its own (`client_credentials`) and gains the ability to act for a user. Turning the toggle on adds the authorization code (`authorization_code` with PKCE) and refresh token grants by default.
+2. Still on the **Advanced** tab, add the **Authorized redirect URIs** for the sign-in callback, and set **Allowed user types** to the user types allowed to register through the agent.
+3. On the **Flows** tab, pick the **Authentication** and **Registration** flows that decide how users authenticate (enterprise SSO, social login, passkeys, OTP, and where step-up applies). The tab applies only when the agent signs users in with the authorization code, CIBA, or Device Code grant.
+
+:::note
+Flows are designed in the flow builder, not here. See [Login and Registration Flows](../../../flows/build-a-flow) to build them; this page only selects which flow the agent uses.
+:::
+
+Through the API, send `delegated: true` on the agent and add the grants for the method you use. The flag is not stored, so send it on every update. With `delegated: true` and any grant beyond `client_credentials`, the agent must hold at least one grant that lets it act for a user: `authorization_code`, `urn:ietf:params:oauth:grant-type:device_code`, `urn:openid:params:grant-type:ciba`, `urn:ietf:params:oauth:grant-type:token-exchange`, or `urn:ietf:params:oauth:grant-type:jwt-bearer`. With `delegated: true` and no grant beyond `client_credentials`, <ProductName /> adds `authorization_code` and `refresh_token`. The methods below cover the authorization code, Device Code, CIBA, and token exchange grants. To let the agent redeem an ID-JAG from an external identity provider with the `jwt-bearer` grant, see [Accept Identity Assertions from an External IdP](../../../protocols/oauth-oidc/identity-assertion-grant/accept-identity-assertions).
+
+## Choose what the user token carries
+
+Once the agent is extended to act for users, the **User** token becomes editable on the **Tokens** tab (under **Issued to**, alongside the Agent token). Open it to choose which of the user's attributes the access token carries and to set the validity periods for the access, ID, and refresh tokens. The agent's actor (`act`) claim is shown here too. The access token validity you set here also applies to the access tokens the agent receives by redeeming an ID-JAG with the JWT bearer grant. Through the API, configure these in the agent's OAuth token settings; see the [Agents API Reference](../../../../apis#tag/agents).
+
+All of these settings appear when the agent signs users in with the authorization code, CIBA, or Device Code grant. Each grant can issue an ID token when `openid` is authorized and a refresh token when the agent allows the `refresh_token` grant. Token exchange and JWT bearer issue only an access token, so an agent whose delegated grants are only token exchange, JWT bearer, or both sees the access token validity and the scope mapping, plus, with token exchange, the attributes to keep from the incoming token. Tokens from a redeemed ID-JAG carry no user attributes.
+
+## Get a token for the user
+
+An agent gets a token that represents the user in one of four ways: by signing a present user in, asking an absent user to approve out of band, using Device Code, or exchanging a user token that already exists. Choose the method that fits. An agent can also receive one by redeeming an ID-JAG from an external identity provider; see [Use identity assertions](#use-identity-assertions).
+
+<DelegationMethodSelector />
+
+<DelegationContent value="signin">
+
+The agent has no token for the user yet, so it signs the user in through the flow configured for the agent and receives a token that names the user as `sub` and the agent as `act`. Extending the agent already gave it the ability to sign a user in (`authorization_code` with PKCE), so there is no extra grant to enable.
+
+<Tabs groupId="agent-config">
+<TabItem value="console" label="Console" default>
+
+The user signs in through the agent's **Authentication** flow, and <ProductName /> returns the token to the redirect URI. Nothing more to configure here.
+
+</TabItem>
+<TabItem value="api" label="API">
+
+Confirm `authorization_code` is in `grantTypes` (with `code` in `responseTypes`) and `pkceRequired` is `true`, then run the standard code exchange:
+
+```bash
+curl -X POST https://localhost:8090/oauth2/token \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -u '<CLIENT_ID>:<CLIENT_SECRET>' \
+  -d 'grant_type=authorization_code' \
+  -d 'code=<AUTH_CODE>' \
+  -d 'redirect_uri=<REDIRECT_URI>' \
+  -d 'code_verifier=<PKCE_VERIFIER>'
+```
+
+See [Authorization Code](../../../protocols/oauth-oidc/authorization-code) for the flow and its parameters.
+
+</TabItem>
+</Tabs>
+
+The issued token names the user as `sub` and the agent as `act`. The `act` claim appears on the access token only, never the ID token.
+
+```json
+{
+  "sub": "<user-id>",
+  "act": { "sub": "<agent-id>" }
+}
+```
+
+</DelegationContent>
+
+<DelegationContent value="approval">
+
+The agent cannot open a browser for the user, so it requests approval over a back channel with CIBA (Client-Initiated Backchannel Authentication): the user approves on their own device. Add the CIBA grant alongside the authorization code grant:
+
+- **Console:** on the **Advanced** tab, with the agent extended to act for a user, add the **CIBA** grant.
+- **API:** add `urn:openid:params:grant-type:ciba` to the agent's `grantTypes`.
+
+The backchannel request and approval flow is the same as for any client. See [Backchannel Authentication (CIBA)](../../../protocols/oauth-oidc/backchannel-authentication), using this agent as the client.
+
+The token the agent polls out of the token endpoint names the user as `sub` and the agent as `act`, exactly as the sign-in path does:
+
+```json
+{
+  "sub": "<user-id>",
+  "act": { "sub": "<agent-id>" }
+}
+```
+
+</DelegationContent>
+
+<DelegationContent value="device-code">
+
+Device Code suits an agent whose client cannot keep a browser open. The client requests authorization, then the user opens the verification page on another device, enters the user code, and completes the agent's Authentication flow.
+
+<Tabs groupId="agent-config">
+<TabItem value="console" label="Console" default>
+
+On the **Advanced** tab, turn on **Delegated mode** if it is not already on and add **Device Code** under **Grant types**. The Console automatically selects the default **Device Grant** flow when it is available. On the **Flows** tab, check that its **Call** node targets the agent's configured Authentication flow. If it does not, select a Device Grant flow whose **Call** node targets that Authentication flow.
+
+</TabItem>
+<TabItem value="api" label="API">
+
+Set `delegated` to `true`, add `urn:ietf:params:oauth:grant-type:device_code` to the OAuth profile's `grantTypes`, and set the top-level `deviceGrantFlowId` to the assigned Device Grant flow ID. The flow's **Call** node must target the agent's Authentication flow. The API requires this assignment when Device Code is enabled.
+
+</TabItem>
+</Tabs>
+
+The device client uses the agent's OAuth client ID and configured authentication method to request and poll for tokens. After the user approves, the access token identifies the user in `sub` and the agent in `act`. Device Code can also return an ID token when `openid` is authorized and a refresh token when the agent allows `refresh_token`. See [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628) for the grant protocol.
+
+```json
+{
+  "sub": "<user-id>",
+  "act": { "sub": "<agent-id>" }
+}
+```
+
+</DelegationContent>
+
+<DelegationContent value="exchange">
+
+When a user token already exists, exchange it for a new one scoped to a specific downstream API, using OAuth token exchange ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)). The new token keeps the user as `sub`, records the agent as `act`, and carries only the authority the task needs.
+
+<Tabs groupId="agent-config">
+<TabItem value="console" label="Console" default>
+
+On the **Advanced** tab, add the **Token exchange** grant (available in either operating mode).
+
+</TabItem>
+<TabItem value="api" label="API">
+
+Add `urn:ietf:params:oauth:grant-type:token-exchange` to `grantTypes`, then:
+
+```bash
+curl -X POST https://localhost:8090/oauth2/token \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -u '<CLIENT_ID>:<CLIENT_SECRET>' \
+  -d 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+  -d 'subject_token=<USER_ACCESS_TOKEN>' \
+  -d 'subject_token_type=urn:ietf:params:oauth:token-type:jwt' \
+  -d 'actor_token=<AGENT_ACCESS_TOKEN>' \
+  -d 'actor_token_type=urn:ietf:params:oauth:token-type:jwt' \
+  -d 'resource=https://api.example.com/invoices' \
+  -d 'scope=invoices:read'
+```
+
+</TabItem>
+</Tabs>
+
+- `subject_token` is the user's token; the issued token keeps its `sub` (the user), and the user's scopes in it are the ceiling for the exchange.
+- `actor_token` is the agent's own token; the agent is recorded in the new token's `act` claim.
+- `resource` (RFC 8707) sets the new token's audience to that [Resource Server](../../../resource-servers) and downscopes the permission scopes to the scopes it defines. The subject and actor tokens do not need to be bound to this resource.
+- The issued permission scopes are the intersection of the scopes requested (or all of the subject token's scopes when no `scope` is sent), the subject token's scopes, the scopes the target resource server defines, and the scopes the agent itself is authorized for. Anything outside that intersection is dropped, not rejected. When the subject token comes from an external identity provider, that connection's [Authorization Mapping](../../../identity-providers/add-oidc-provider#authorization-mapping) decides the permission scopes instead of the subject token's own scopes, and a connection without one grants none.
+- The RFC 8693 `audience` parameter is accepted but does not set the token's `aud`. Use `resource` to control the audience.
+- With no `resource` and no permission scopes, the token is not bound to a resource server: its audience falls back to the agent's default audience, or its client ID when no default audience is set, and only OIDC scopes such as `openid` remain.
+- See [Token Exchange](../../../protocols/oauth-oidc/token-exchange) for the full request and its parameters.
+
+To confine an agent to specific operations, such as allowing a read but denying a delete, grant it only the scopes its task needs. See [Groups and roles](../../manage-agents#groups-and-roles).
+
+</DelegationContent>
+
+## Refresh the token
+
+An agent that acts for a user can also renew that access without a new sign-in, by keeping a refresh token. Enable the refresh grant like the other delegated grants:
+
+- **Console:** on the **Advanced** tab, with the agent extended to act for a user, add the refresh grant (`refresh_token`) in **Grant types**.
+- **API:** add `refresh_token` to the agent's `grantTypes`.
+
+The exchange call, and the rules for narrowing scope and preserving the resource binding, are the same as for any client. See [Refresh Token](../../../protocols/oauth-oidc/refresh-token) for the request and its rules. The reissued token keeps the agent as the actor.
+
+## Use identity assertions
+
+An agent that acts for a user can also take part in an Identity Assertion JWT Authorization Grant (ID-JAG) exchange. To let the agent obtain an ID-JAG for the signed-in user that an external service accepts, see [Issue Identity Assertions (ID-JAG)](../../../protocols/oauth-oidc/identity-assertion-grant/issue-identity-assertions). To let the agent redeem an ID-JAG issued by an external identity provider with the JWT bearer grant, see [Accept Identity Assertions from an External IdP](../../../protocols/oauth-oidc/identity-assertion-grant/accept-identity-assertions).
+
+## What the token carries
+
+The token an agent holds for a user is a signed JWT (`typ: at+jwt`). Three claims identify who is involved, and it helps to keep them apart:
+
+- `sub` is the principal the token represents. In a delegated token this is the user.
+- `act` is the actor that exercises the token: the agent acting for the user, identified by the agent's resource ID (not its client ID). It nests further actors when an agent delegates to another agent.
+- `client_id` is the OAuth client that authenticated to obtain the token, which is always the agent.
+
+A resource reads `sub` to apply the user's permissions and `act` to see which agent carried the request. The full claim set:
+
+| Claim | Value |
+|---|---|
+| `sub` | The user's subject identifier. For a user of an external identity provider, from redeeming an ID-JAG with the JWT bearer grant or from exchanging that provider's token, the provider's subject identifier, not a local user ID. |
+| `iss` | The <ProductName /> instance URL. |
+| `idp` | Present only when `sub` belongs to an external identity provider: on an access token from redeeming an ID-JAG with the JWT bearer grant, from exchanging that provider's token, or from exchanging such a token again. The provider's issuer, which identifies the provider that `sub` belongs to. |
+| `aud` | The resolved resource server, or the agent's default audience (its client ID when none is set) when the request carries no permission scopes or `resource`. |
+| `scope` | A subset of the user's scopes, never more than the user's own token held. For a user of an external identity provider, the permission scopes are only those the connection's [Authorization Mapping](../../../identity-providers/add-oidc-provider#authorization-mapping) grants; the provider's own token or assertion names candidates, not grants. |
+| `client_id` | The agent's client ID. |
+| `act` | The agent acting for the user, on the access token only and never the ID token. It is appended automatically on the `authorization_code`, Device Code, CIBA, `refresh_token`, and JWT bearer grants. On a token exchange it names the `actor_token`'s subject, or the agent itself when the request has no `actor_token`. Earlier actors in a `subject_token` that <ProductName /> issued stay nested beneath it. See [The nested act claim](../agent-to-agent#the-nested-act-claim). |
+| `exp`, `iat`, `nbf`, `jti` | Standard JWT lifetime and identity claims. |
+
+## Troubleshooting
+
+The common token-endpoint errors, `invalid_client`, `unauthorized_client`, `invalid_target`, and a `403` from the resource, mean the same here as for the agent token; see [Troubleshooting](../agent-own-token#troubleshooting). The errors specific to acting for a user are:
+
+| Error | Likely cause |
+|---|---|
+| `invalid_request` | On a token exchange, the `subject_token` is missing or its `subject_token_type` is unsupported. Pass the user's token as `subject_token` with `subject_token_type` set to `urn:ietf:params:oauth:token-type:jwt`. |
+| `invalid_scope` | On a refresh, a requested `scope` is broader than the original grant. On a token exchange, scopes were requested but the subject token carries none; scopes the subject token does not hold are otherwise dropped, not rejected. |
+| `authorization_pending`, `slow_down`, `expired_token`, `access_denied` | Backchannel (CIBA) and Device Code polling outcomes while waiting for the user to approve. See [Backchannel Authentication (CIBA)](../../../protocols/oauth-oidc/backchannel-authentication) and [Device Authorization Grant](../../../protocols/oauth-oidc/device-authorization). |

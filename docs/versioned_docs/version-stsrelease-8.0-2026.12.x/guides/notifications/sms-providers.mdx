@@ -1,0 +1,139 @@
+---
+title: Configure an SMS Provider
+docType: guide
+persona: iam
+description: Connect a messaging provider from the {{ProductName}} Console to deliver One-Time Passwords and other SMS messages.
+---
+
+# Configure an SMS Provider
+
+<ProductName /> sends SMS messages, such as One-Time Passwords (OTPs), through an SMS connection. An SMS connection links <ProductName /> to a messaging provider that delivers SMS to end users.
+
+Three messaging providers are supported:
+
+- **Twilio**: requires an Account SID, Auth Token, and Sender ID
+- **Vonage**: requires an API Key, API Secret, and Sender ID
+- **Custom**: connects to any SMS gateway via an HTTP webhook
+
+## Prerequisites
+
+- A <ProductName /> instance running and accessible
+- You can sign in to the <ProductName /> Console
+- An active account with your chosen messaging provider
+
+## Add an SMS Provider
+
+### Twilio
+
+1. From [Twilio](https://www.twilio.com), retrieve your **Account SID**, **Auth Token**, and the phone number or messaging service SID to use as the sender.
+2. Sign in to the <ProductName /> Console and navigate to **Connections**.
+3. Click the **Twilio** card. If the card shows **Not configured**, this opens a form to create the connection. If it already shows **Configured**, this opens the existing connection instead.
+4. Enter the following fields, then click **Create connection**:
+
+   | Field | Description |
+   | :--- | :--- |
+   | **Account SID** | Twilio Account SID, starting with `AC` followed by 32 hex characters. |
+   | **Auth token** | Twilio auth token used to authenticate API requests. |
+   | **Sender ID** | The Twilio phone number or messaging service SID used as the sender. |
+
+### Vonage
+
+1. From [Vonage API Dashboard](https://dashboard.nexmo.com), retrieve your **API Key**, **API Secret**, and sender name or virtual number.
+2. Sign in to the <ProductName /> Console and navigate to **Connections**.
+3. Click the **Vonage** card. If the card shows **Not configured**, this opens a form to create the connection. If it already shows **Configured**, this opens the existing connection instead.
+4. Enter the following fields, then click **Create connection**:
+
+   | Field | Description |
+   | :--- | :--- |
+   | **API key** | Vonage API key from your Vonage dashboard. |
+   | **API secret** | Vonage API secret used to authenticate API requests. |
+   | **Sender ID** | Phone number or alphanumeric sender ID messages are sent from. |
+
+:::note
+Vonage requires the recipient phone number in E.164 format without a leading `+` or `00`. <ProductName /> strips these prefixes automatically before sending.
+:::
+
+### Custom Provider
+
+Use the **SMS gateway** connection to connect <ProductName /> to any SMS gateway that accepts HTTP requests.
+
+1. Sign in to the <ProductName /> Console and navigate to **Connections**.
+2. Click the **Add custom connection** card.
+3. On the **Connection type** step, click **SMS gateway**, then click **Continue**.
+4. Enter a **Connection name**, then click **Continue**.
+5. Enter the following fields, then click **Create connection**:
+
+   | Field                  | Required | Description                                                                                                                       |
+   | :--------------------- | :------: | :-------------------------------------------------------------------------------------------------------------------------------- |
+   | **Gateway URL**        |   Yes    | HTTP endpoint <ProductName /> calls to send an SMS. Authenticated remote gateways must use HTTPS. Loopback gateways may use HTTP. |
+   | **HTTP method**        |    No    | Method used to call the gateway URL: `POST` or `GET`. Defaults to `POST`.                                                         |
+   | **Content type**       |    No    | Format of the request body sent to the gateway: `JSON` or `FORM`. Defaults to `JSON`.                                             |
+   | **Other HTTP headers** |    No    | Non-credential headers sent with every request, such as `X-Campaign-ID`.                                                          |
+
+6. Open the **Authentication** tab and select **None**, **Bearer token**, **Basic authentication**, or **API key**.
+   Enter gateway credentials here instead of under **Other HTTP headers**.
+
+Do not configure the same header in both sections. Bearer token and Basic authentication use the `Authorization` header,
+so do not add `Authorization` under **Other HTTP headers** when either method is selected.
+
+A gateway URL on a private address, such as `localhost`, is refused by default. See
+[Private Addresses](../../../deployment/configuration#private-addresses).
+
+#### Customize the Gateway Request Body
+
+<ProductName /> sends the rendered SMS template as the request body when the template is already written in the connection's content type: a JSON object or array for `JSON`, or `key=value` lines for `FORM`. The template then defines both the payload shape and the field names your gateway expects.
+
+Any other template, such as the default plain-text `otp` template, is sent in a default payload that carries the recipient's mobile number in `to` and the rendered text in `message`:
+
+| Content type | Default payload |
+| :--- | :--- |
+| `JSON` | `{"message":"Your verification code is: 385464. It expires in 2 minutes.","to":"+15551234567"}` |
+| `FORM` | `message=Your+verification+code+is%3A+385464.+It+expires+in+2+minutes.&to=%2B15551234567` |
+
+To change the request body, edit the SMS template your flow uses (for example the `otp` template) from the Console under **Customize → Notifications → SMS Templates** (on the control plane, open the project first, where **Notifications** is under **Customize**), or through the [Notification Templates API](./templates.mdx#manage-templates). Changes take effect immediately, with no restart.
+
+For a connection with `contentType` set to `JSON`, write the template body as the JSON object your gateway accepts:
+
+```yaml
+body: '{"to":"{{ctx(mobile_number)}}","body":"Your verification code is {{ctx(otpCode)}}."}'
+```
+
+For `FORM`, write one `key=value` pair per line:
+
+```yaml
+body: |
+  to={{ctx(mobile_number)}}
+  message=Your verification code is {{ctx(otpCode)}}
+```
+
+SMS bodies are sent as plain text, and `{{ctx(...)}}` values are substituted without HTML escaping, so JSON quoting and form syntax are preserved.
+
+## Update an SMS Provider
+
+1. Open the connection from the Connections page.
+2. On the **General** tab, edit the fields under **Connection details**.
+3. For a custom provider, open the **Authentication** tab to update its authentication method or credentials. Changing
+   the **Gateway URL** requires fresh credentials when authentication is configured.
+4. Stored secrets, such as **Auth token**, **API secret**, or custom provider credentials, are write-only: the field
+   stays locked until you click **Update**. Leave it unchanged to keep the stored secret.
+5. Click **Save changes** in the bar at the bottom of the page. You can click **Discard** instead to abandon your edits.
+
+:::note
+A connection's vendor and its organization unit cannot be changed after creation. To switch providers or move a connection to another organization unit, delete the existing connection and create a new one.
+:::
+
+## Remove an SMS Provider
+
+1. Open the connection from the Connections page.
+2. Open the **Advanced** tab, go to **Danger zone**, and click **Delete connection**.
+3. Confirm the deletion in the dialog.
+
+If another resource still references this SMS provider, the dialog lists the resources and blocks the deletion until you remove or update them.
+
+## Organization Unit Ownership
+
+Every SMS provider belongs to exactly one organization unit. When you create a provider through `POST /connections/{type}` (`twilio`, `vonage`, or `sms-gateway`), the body must carry `ouId`. A missing `ouId` fails with `MNS-1020`, an unknown organization unit with `MNS-1018`, and a different organization unit on `PUT` with `MNS-1019`. An organization unit that still owns a provider cannot be deleted. The **General** tab of a connection shows an **Organization unit** card with the handle and ID of the owner.
+
+## Next Steps
+
+- [Build a Flow](../../flows/build-a-flow): Add an SMS OTP step to a sign-in or registration flow

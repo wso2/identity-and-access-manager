@@ -1,0 +1,1735 @@
+---
+title: Configuration
+docType: reference
+description: Configure server, storage, security, observability, and runtime settings for {{ProductName}} deployments.
+sidebar_position: 3
+---
+
+# Configuration
+
+<ProductName />'s behavior is controlled by a combination of default configurations and deployment-specific overrides. This page covers all available configuration options and how to customize them.
+
+## Configuration System
+
+<ProductName /> uses a two-tier configuration system:
+
+1. **Default Configuration**. Provides sensible defaults for all settings. These are built into <ProductName />.
+2. **Deployment Configuration**. Located at `deployment.yaml` in your <ProductName /> installation directory. This file overrides specific defaults for your deployment.
+
+:::note
+Only settings you want to override need to be specified in `deployment.yaml`. All other values will use the built-in defaults.
+:::
+
+:::tip
+<ProductName /> must be restarted after any configuration change.
+:::
+
+## Server Configuration
+
+Controls the <ProductName /> server's network settings and identity.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `server.hostname` | `localhost` | The hostname or IP address the server binds to |
+| `server.port` | `8090` | Port the server listens on |
+| `server.http_only` | `false` | If `true`, disables HTTPS and uses HTTP only (not recommended for production) |
+| `server.allow_private_addresses` | `false` | Whether calls to destinations an administrator configures may reach a private address, such as `localhost`, `10.0.0.5` or `169.254.169.254`. Turn it on for a local or single-host setup. See [Private Addresses](#private-addresses). |
+| `server.public_url` | _(derived from server hostname, port and protocol)_ | The public URL clients use to reach the server, if it differs from the bind address. Derived when unset. |
+| `server.timeouts.read_header_seconds` | `10` | Seconds the server waits to read a request's headers. Guards against clients that send headers slowly to hold connections open. |
+| `server.timeouts.write_seconds` | `10` | Seconds a request may take from the end of its headers until its response is written. A request still running at that point loses its connection, though the server finishes the work. It applies to every route except those with a timeout of their own, so it can stay short: applying and reverting a version (`gateway.apply_timeout_seconds`), the import (`import.timeout_seconds`), and the MCP server (`/mcp`), which gets the longer of the two because a tool can run either. |
+| `server.timeouts.idle_seconds` | `120` | Seconds a kept-alive connection waits for its next request before it is closed. |
+| `server.identifier` | `default-deployment` | Unique identifier for this deployment instance. Every stored resource is scoped by it, so changing it on a server that already holds data hides that data rather than renaming it. |
+| `server.product_name` | `{{ProductName}}` | Product name the server presents to clients. |
+| `server.system_ou_id` | _(empty)_ | The ID of the system organization unit: the one resources in a project are placed in when they name no organization unit, and that applications and agents created without an `ouId` go to. The shipped `deployment.yaml` sets it to the organization unit the bootstrap creates. The organization unit it names cannot be deleted. Don't change it once resources are placed in it. When empty, creating an application or agent without an `ouId` is rejected. |
+| `gateway.max_gateways` | `1` | Guards how many gateways this deployment administers, through the Gateway API (`POST /gateways`) or a gateway declared in a file. A standalone deployment pairs with one; raise it only where something else manages the fleet, or set it to `0` for a deployment that administers none. A registration beyond the number is refused with `409`. This is a guard rather than a guarantee: two registrations arriving at the same moment can leave one more gateway than configured, so do not rely on it as a licensing or security boundary. |
+| `gateway.max_versions` | `3` | How many captured configuration versions this deployment keeps (`POST /configuration-versions`). Capturing one beyond the number removes the oldest, except a version some gateway holds or could be reverted to. Those are kept even when that leaves more versions than the number, so applying and reverting keep working whatever it is. It also bounds the masters kept for each gateway (`GET /gateways/{id}/master/history`): recording one beyond the number removes that gateway's oldest, except the master the gateway's revert returns to and, for each project, the masters its rollback needs. The number is never less than one. |
+| `gateway.auto_apply` | `false` | Whether a control plane applies its latest configuration version to the first gateway of the pipeline each time it captures one after a change, so a write reaches that gateway without a deploy. Off by default, because a control plane that administers several gateways usually keeps applying a version a deliberate step. The `gateway` server configuration section overrides it at runtime. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
+| `gateway.pipeline` | *(empty)* | The registered gateways a version is deployed and promoted through, in order. Empty, the default gateway is the only stage. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
+| `gateway.allow_private_addresses` | `false` | Whether a gateway may be registered at, and reached on, a loopback, link-local or private address such as `localhost`, `10.0.0.5` or `169.254.169.254`. Off, a base URL naming one is refused with `400` (`GTW-1027`), and a hostname that resolves to one is refused when the gateway is called, so this deployment's calls, which carry the gateway's key, cannot be pointed at something inside its own network. Turn it on for a local or single-host setup whose gateways sit on such addresses. A base URL must be `https` and carry no credentials whatever this is set to. |
+| `gateway.removal_confirmation_threshold` | `5` | How many resources an apply or revert may remove from a gateway without being confirmed. One that would remove more is refused with `409` (`GTW-1030`) unless the request sets `confirmRemovals`; a dry run shows the removals first. A rollback to a much smaller version is the usual case. `0` turns the check off. |
+| `gateway.apply_timeout_seconds` | `300` | Seconds a request to apply a configuration version to a gateway, or to revert one, may take to answer, in place of `server.timeouts.write_seconds`. An MCP request (`/mcp`) gets this or `import.timeout_seconds`, whichever is longer, since a tool can deploy or import. It covers waiting for an apply already running on that gateway and the gateway's import. Raise it, together with `import.timeout_seconds` on the gateway and any proxy or ingress timeout in front of either, when large applies time out. |
+| `gateway.unused_value_grace_seconds` | `3600` | A variable or secret the control plane named for a resource is removed from a gateway when it was last set longer ago than this many seconds, and nothing refers to it. After each apply, the control plane removes from that gateway's store the values with such a name that no resource that still exists, no version this deployment keeps and no master the gateway keeps refers to, and that were last set longer ago than this. The time counts from when the value was last set, so an old value goes at the first removal after its resource is deleted. A resource that exists keeps its values however long its deploy waits, so this only covers a value set for a resource while a removal runs. A value you named yourself is never removed. The gateway measures the age on its own clock when it removes a value, so a value below `1`, such as `0`, is raised to `1` with a warning at startup; a negative number turns the removal off. A gateway too old to remove values by age has nothing removed. See [Unused Values Are Removed](../guides/declarative-configurations/configuration-versions.mdx#unused-values-are-removed). |
+| `gateway.unused_value_sweep_interval_seconds` | `300` | The least number of seconds between two removals of unused values from the same gateway by one control plane node. Each removal reads the whole configuration, so applies in quick succession run one and skip the rest until this has passed; the next apply after it removes what the skipped ones would have. The time is kept in each node's memory, so with several nodes each removes on its own schedule, and a restart starts afresh. `0` removes after every apply. |
+| `import.timeout_seconds` | `120` | Seconds an import request (`POST /import`) may take to answer, in place of `server.timeouts.write_seconds`. An MCP request (`/mcp`) gets this or `gateway.apply_timeout_seconds`, whichever is longer. A control plane applies a configuration version to a gateway through this API, so raise it on the gateway when large applies time out. |
+| `gateway.store` | `composite` | Where gateways are read from. `mutable` is the database alone, and gateways declared in files are not read. `declarative` is files alone, and registration through the API is refused. `composite` is both: listings merge the two, registration writes to the database, and a gateway declared in a file cannot be changed or removed through the API, because the file is read again on every start and would undo it. |
+| `notification.template.store` | `composite` | Where notification templates are read from. `mutable` is the database alone, and templates are editable through the Console and API. `declarative` is files alone, and writes through the API are refused with `403`. `composite` is both: file-declared templates are read-only and are merged with editable database templates. |
+
+Resources are stored against this identifier, so it is fixed for the life of a deployment's data.
+
+Every read and write acts for one deployment: the one a request carries, which on a server that holds one
+deployment is always `server.identifier`. That covers every stored resource, the gateways a deployment
+registers, its configuration versions, the version each gateway runs and the changes a gateway is set to
+leave alone. A server built to serve several deployments from one process keeps each one's gateways and
+versions apart by that identifier, so none sees another's.
+
+One registered gateway is the default gateway, marked `isDefault` in the Gateway API. The first gateway registered through `POST /gateways` becomes the default. Registering another with `isDefault: true` moves the default to it, so no more than one gateway is the default at a time. The Console shows the default gateway's `baseUrl` in the runtime endpoints it lists for applications and agents. With no default gateway, it shows the server's own URL. A gateway declared in a file is never the default.
+
+When `server.public_url` is set, the `gate_client` settings below default to the corresponding hostname, port, and protocol from that URL. Most deployments only need to configure the server section.
+
+### Trusted Proxies
+
+Behind a reverse proxy, the connecting address of every request is the proxy's. To record the real client IP on SSO sessions and in the access log, list the proxies that report it under `server.trusted_proxies`. The list is empty by default, so the client IP is the connecting address.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `server.trusted_proxies[].cidr` | _(required)_ | The range the proxy connects from, such as `10.0.1.0/24`. Use `/32` (IPv4) or `/128` (IPv6) for a single address |
+| `server.trusted_proxies[].header` | `x-forwarded-for` | The header the proxy sets the client IP in, such as `x-real-ip` or `cf-connecting-ip`. Header names are case-insensitive |
+
+```yaml
+server:
+  trusted_proxies:
+    - cidr: "10.0.1.0/24" # internal NGINX
+      header: "x-real-ip"
+    - cidr: "172.28.0.10/32" # header omitted, reads x-forwarded-for
+```
+
+<ProductName /> reads a header only when the connecting address is in a listed range, since any other caller could set it. The first entry whose range contains the connecting address decides the header, so list narrower ranges before broader ones that contain them.
+
+- `x-forwarded-for` is read from right to left, skipping addresses in any listed range. The first address outside them is the client IP, and addresses to its left are never read. If every address is in a listed range, the leftmost one is used.
+- Any other header is read as one IP. Configure the proxy to set it itself, not to pass on a value sent by the client.
+- When the header is missing, or an address <ProductName /> reads from it is not a valid IP, the client IP is the connecting address. With `log.level` set to `debug`, <ProductName /> logs each fallback, which helps find a proxy that doesn't set the header.
+- `forwarded` (RFC 7239) is not supported. <ProductName /> does not start with it, so use `x-forwarded-for` instead.
+
+Keep the ranges as narrow as possible. A range such as `172.16.0.0/12` covers every Docker network on a host, so any container on it could report any client IP.
+
+**Multi-hop setups:** list every proxy in the chain, not only the nearest one, or the address of a proxy further out is recorded. Only the entry matching the connecting address decides the header, so the other entries only need a `cidr`.
+
+**Load balancers that rewrite the source address:** an L4 load balancer that replaces the source address, such as a Kubernetes Service with `externalTrafficPolicy: Cluster`, removes the client IP before the request reaches <ProductName />, and no setting here can recover it. Preserve it in front of <ProductName />, for example with an L7 load balancer that adds `X-Forwarded-For`, the PROXY protocol at the ingress, or `externalTrafficPolicy: Local`.
+
+**CDN headers:** `cf-connecting-ip` and `true-client-ip` are only safe when the origin accepts traffic only from the CDN. Otherwise, use `x-forwarded-for` with the CDN's ranges listed.
+
+The client IP is for display and logging. Do not rely on it for security decisions.
+
+### Private Addresses
+
+By default, <ProductName /> refuses calls to a destination an administrator configures when its host is, or resolves to, one of these addresses:
+
+- Loopback (`localhost`, `127.0.0.1`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`, including instance metadata services) and private (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`)
+- The shared address space `100.64.0.0/10`
+- Unspecified (`0.0.0.0`, `::`), multicast, reserved and broadcast addresses
+- An IPv6 NAT64 or 6to4 address that embeds one of the above, such as `64:ff9b::a9fe:a9fe`
+
+This covers federated identity providers (token, userinfo, JWKS and GitHub user email endpoints), notification providers (SMS gateways, Twilio, Vonage and SMTP hosts), HTTP request and extension steps in flows, AuthZEN policy decision points, authorization details processors, and back-channel logout URIs. The check runs on the address actually connected to, and on every redirect, so a hostname that later resolves elsewhere cannot get around it.
+
+Set `server.allow_private_addresses: true` in `deployment.yaml` and restart the server when these destinations run on such addresses. The quickstart pack turns it on, since everything it runs is on one host. Turning it on applies to every destination above at once, including back-channel logout URIs that dynamic client registration accepts.
+
+Destinations a client names, such as Client ID Metadata Documents and the JWKS URIs client assertions are verified against or tokens are encrypted to, are always refused these addresses. The trusted issuer's JWKS URL and user lookup, which the deployment configuration sets, are never refused. Gateways have their own setting, `gateway.allow_private_addresses`.
+
+## Gate Client Configuration
+
+Configures the connection to <ProductName /> Gate (the login UI). Every setting is optional. By default, the `gate_client` settings are derived from `server.public_url`, so you only need to configure this section when Gate is hosted separately from the server.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `gate_client.hostname` | _(server's hostname)_ | The hostname where <ProductName /> Gate is hosted |
+| `gate_client.port` | _(server's port)_ | Port where <ProductName /> Gate is accessible |
+| `gate_client.scheme` | _(server's scheme)_ | Protocol scheme (`http` or `https`) |
+| `gate_client.path` | `/gate` | Base path for <ProductName /> Gate |
+
+## TLS Configuration
+
+Controls HTTPS/TLS settings for secure communication.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `tls.min_version` | `1.3` | Minimum TLS version to accept (`1.2` or `1.3`) |
+| `tls.cert_file` | `config/certs/server.cert` | Path to TLS certificate file |
+| `tls.key_file` | `config/certs/server.key` | Path to TLS private key file |
+
+:::warning Self-Signed Certificate
+For quickstart and development, <ProductName /> generates a self-signed certificate at `config/certs/server.cert` during setup. For production, replace it with a certificate from a trusted Certificate Authority.
+:::
+
+## Logging Configuration
+
+Controls the verbosity and destination of server logs.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `log.level` | `info` | Minimum log level to emit (`debug`, `info`, `warn`, or `error`) |
+
+```yaml
+log:
+  level: "info"
+```
+
+If `log.level` is omitted, <ProductName /> defaults to `info`. An unrecognized value causes the server to exit at startup.
+
+On Kubernetes, set the logging properties under `configuration.log` in your Helm values rather than editing `deployment.yaml`. See [Logging](../deployment-paths/kubernetes#logging).
+
+### Log Output
+
+By default <ProductName /> writes logs to the console (stdout) only. You can additionally, or instead, write them to a file. Console and file are independent outputs: enable either, both, or neither (with neither enabled, <ProductName /> falls back to the console so logs are never silently lost).
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `log.output.console.enabled` | `true` | Write logs to stdout |
+| `log.output.file.enabled` | `false` | Write logs to a file |
+| `log.output.file.path` | `logs` | Directory for the log file. A relative path resolves under the <ProductName /> home directory; an absolute path is used as-is |
+| `log.output.file.file_name` | `thunderid.log` | Name of the active log file |
+| `log.output.file.format` | `text` | Log line format: `text` or `json`. Despite its position under `file`, this setting applies to console output as well, so set it to `json` to emit JSON to stdout without enabling file output |
+| `log.output.file.rotation.size.enabled` | `false` | Roll the file over once it reaches `max_size_mb` |
+| `log.output.file.rotation.size.max_size_mb` | `10` | Size (in MB, fractional values allowed, e.g. `0.5`) at which the file is rotated |
+| `log.output.file.rotation.time.enabled` | `false` | Roll the file over on a time schedule |
+| `log.output.file.rotation.time.interval_days` | `1` | Roll the file over every N days at local midnight |
+| `log.output.file.rotation.max_backups` | `0` | Maximum number of rotated files to keep (`0` keeps all) |
+| `log.output.file.rotation.max_age_days` | `0` | Delete rotated files older than this many days (`0` disables age-based deletion) |
+| `log.output.file.rotation.compress` | `false` | Gzip-compress rotated files |
+
+```yaml
+log:
+  level: "info"
+  output:
+    console:
+      enabled: true
+    file:
+      enabled: true
+      path: "logs"
+      file_name: "thunderid.log"
+      format: "text"
+      rotation:
+        size:
+          enabled: true
+          max_size_mb: 10
+        time:
+          enabled: false
+          interval_days: 1
+        max_backups: 20
+        max_age_days: 0
+        compress: false
+```
+
+With the configuration above, logs are written to `<THUNDER_HOME>/logs/thunderid.log`. When the active file reaches the configured size limit, it is renamed with a timestamp suffix (for example `thunderid.log.2026-07-06-14-30-00`) and a fresh file is started. Older rotated files are then pruned by the configured backup count and age limit.
+
+Size and time triggers are independent and can run together: with both enabled, the file rolls whenever it exceeds the size limit **or** reaches the next time interval, whichever comes first. Time-based rotation rolls at local midnight and skips days with no log output (so idle days do not create empty files).
+
+:::note
+The format applies to every component's log lines, regardless of when that component was created. The exception is the lines emitted before the logging configuration is applied, during server home resolution and configuration loading. Those use the default text format on stdout, because the format itself is part of the configuration still being loaded.
+:::
+
+:::note
+This is the <ProductName /> **application log** (the `INFO`/`WARN`/`ERROR` lines the server emits). It is separate from the observability event file sink described in the [Observability](../../deployment/observability) guide, which records structured domain events such as token issuance and flow execution.
+:::
+
+### Access Log
+
+<ProductName /> writes an access log line for every HTTP request. The Gate and Console frontend paths (`/gate/` and `/console/`) are always excluded.
+
+Each access log record is an `INFO` record in the configured log format. Its message starts with the connecting address and ends with the correlation ID and the client IP, resolved from the [trusted proxies](#trusted-proxies):
+
+```text
+10.0.0.5 - - [09/Oct/2026:10:15:02 +0530] POST /flow/execute HTTP/1.1 200 512 34 3f2a... 203.0.113.10
+```
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `log.access.exclude_paths` | `[]` | Additional path prefixes to exclude, alongside the always-excluded `/gate/` and `/console/` paths |
+
+To exclude other paths, add their prefixes in `deployment.yaml`. For example, to also exclude the health probe endpoints:
+
+```yaml
+log:
+  access:
+    exclude_paths:
+      - "/health/"
+```
+
+## Database Configuration
+
+<ProductName /> uses four separate databases for different purposes. Each database can be configured independently.
+
+Connection parameters are grouped under a type-specific sub-key (`postgres`, `sqlite`, or `redis`). Only `type` is a top-level field; all other settings belong under the matching sub-key.
+
+### Config Database
+
+Stores identity provider configurations, applications, and authentication flows.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.config.type` | `sqlite` | Database type (`sqlite` or `postgres`) |
+
+**`database.config.postgres.*`** is only read when `database.config.type: postgres`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.config.postgres.hostname` | `""` | Database server hostname |
+| `database.config.postgres.port` | `0` | Database server port |
+| `database.config.postgres.name` | `""` | Database name |
+| `database.config.postgres.username` | `""` | Database username |
+| `database.config.postgres.password` | `""` | Database password |
+| `database.config.postgres.sslmode` | `""` | SSL mode (`disable`, `require`, `verify-ca`, `verify-full`) |
+| `database.config.postgres.max_open_conns` | `500` | Maximum number of open connections |
+| `database.config.postgres.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.config.postgres.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.config.postgres.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.config.postgres.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.config.postgres.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+**`database.config.sqlite.*`** is only read when `database.config.type: sqlite`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.config.sqlite.path` | `database/configdb.db` | SQLite database file path |
+| `database.config.sqlite.options` | `_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)` | SQLite connection options |
+| `database.config.sqlite.max_open_conns` | `500` | Maximum number of open connections |
+| `database.config.sqlite.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.config.sqlite.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.config.sqlite.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.config.sqlite.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.config.sqlite.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+### Runtime-transient Database
+
+Stores short-lived runtime data such as authorization codes, authorization requests, PAR requests, and nonces. The runtime-transient database supports three backend types: `sqlite`, `postgres`, and `redis`.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.runtime_transient.type` | `sqlite` | Database type (`sqlite`, `postgres`, or `redis`) |
+
+**`database.runtime_transient.postgres.*`** is only read when `database.runtime_transient.type: postgres`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.runtime_transient.postgres.hostname` | `""` | Database server hostname |
+| `database.runtime_transient.postgres.port` | `0` | Database server port |
+| `database.runtime_transient.postgres.name` | `""` | Database name |
+| `database.runtime_transient.postgres.username` | `""` | Database username |
+| `database.runtime_transient.postgres.password` | `""` | Database password |
+| `database.runtime_transient.postgres.sslmode` | `""` | SSL mode (`disable`, `require`, `verify-ca`, `verify-full`) |
+| `database.runtime_transient.postgres.max_open_conns` | `500` | Maximum number of open connections |
+| `database.runtime_transient.postgres.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.runtime_transient.postgres.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.runtime_transient.postgres.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.runtime_transient.postgres.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.runtime_transient.postgres.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+**`database.runtime_transient.sqlite.*`** is only read when `database.runtime_transient.type: sqlite`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.runtime_transient.sqlite.path` | `database/runtime_transient.db` | SQLite database file path |
+| `database.runtime_transient.sqlite.options` | `_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)` | SQLite connection options |
+| `database.runtime_transient.sqlite.max_open_conns` | `500` | Maximum number of open connections |
+| `database.runtime_transient.sqlite.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.runtime_transient.sqlite.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.runtime_transient.sqlite.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.runtime_transient.sqlite.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.runtime_transient.sqlite.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+**`database.runtime_transient.redis.*`** is only read when `database.runtime_transient.type: redis`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.runtime_transient.redis.address` | `""` | Redis server address in `host:port` format, for example `localhost:6379` |
+| `database.runtime_transient.redis.username` | `""` | Redis ACL username. Leave empty if ACLs are not configured |
+| `database.runtime_transient.redis.password` | `""` | Redis password or ACL user password |
+| `database.runtime_transient.redis.db` | `0` | Redis logical database index (0 to 15) |
+| `database.runtime_transient.redis.key_prefix` | `""` | Prefix applied to all Redis keys written by <ProductName />, for example `{{productSlug}}:` |
+| `database.runtime_transient.redis.max_retries` | `5` | Maximum retry attempts for transient Redis network and timeout issues |
+| `database.runtime_transient.redis.min_retry_backoff_ms` | `10` | Minimum delay before Redis retries in milliseconds |
+| `database.runtime_transient.redis.max_retry_backoff_ms` | `100` | Maximum delay before Redis retries in milliseconds |
+| `database.runtime_transient.redis.dial_timeout_ms` | `5000` | Redis connection (dial) timeout in milliseconds |
+| `database.runtime_transient.redis.read_timeout_ms` | `3000` | Redis read timeout in milliseconds |
+| `database.runtime_transient.redis.write_timeout_ms` | `3000` | Redis write timeout in milliseconds |
+| `database.runtime_transient.redis.tls.enabled` | `false` | Connect to Redis over TLS. Required for TLS-only Redis endpoints |
+| `database.runtime_transient.redis.tls.ca_file` | `""` | Path to a PEM file with the CA certificate(s) used to verify the Redis server. Leave empty to use the system CA pool |
+| `database.runtime_transient.redis.tls.cert_file` | `""` | Path to the PEM client certificate for mutual TLS. Must be set together with `key_file` |
+| `database.runtime_transient.redis.tls.key_file` | `""` | Path to the PEM client private key for mutual TLS. Must be set together with `cert_file` |
+| `database.runtime_transient.redis.tls.server_name` | `""` | Server name used to verify the Redis certificate. Defaults to the host in `address` |
+| `database.runtime_transient.redis.tls.insecure_skip_verify` | `false` | Skip Redis server certificate verification. Do not use in production |
+
+#### Redis Connection Requirements
+
+- <ProductName /> requires Redis 6.0 or later.
+- <ProductName /> connects to a single Redis node. Cluster mode and Sentinel mode are not currently supported.
+- The default Redis port is `6379`. Ensure the port is reachable from the <ProductName /> server.
+- To encrypt traffic, set `database.runtime_transient.redis.tls.enabled` to `true`. TLS 1.2 or later is required. Set `tls.ca_file` when the Redis certificate is not signed by a CA in the system pool, and set `tls.cert_file` and `tls.key_file` when Redis requires client certificates.
+- If your Redis deployment uses Access Control Lists (ACLs), create a dedicated user and grant the following commands: `GET`, `SET`, `DEL`, `EXPIRE`, `EVAL`, `EVALSHA`. Set `database.runtime_transient.redis.username` and `database.runtime_transient.redis.password` accordingly.
+- <ProductName /> calls `PING` at startup to verify connectivity. The process terminates if the Redis server is unreachable.
+
+#### Database Retry Behavior
+
+<ProductName /> applies exponential backoff with jitter for transient failures on non-transactional SQL read operations (`Query` path). Retry behavior is configurable per database via `max_retries`, `min_retry_backoff_ms`, and `max_retry_backoff_ms` under the relevant `postgres` or `sqlite` sub-key.
+
+- Retryable classes include transient connectivity errors (`ErrBadConn`, `ErrConnDone`, connection reset/refused), timeouts, deadlocks (`40P01`), and PostgreSQL resource/availability states (`53xxx`, `57P01`, `57P02`, `57P03`, too-many-connections).
+- Non-retryable conditions include no-row outcomes (`ErrNoRows`), syntax/validation issues, and other permanent SQL conditions.
+- Write operations executed via `Execute` are not retried automatically to avoid accidental duplicate writes. If your write path is explicitly idempotent, add idempotency at the business layer (for example with deterministic IDs or upsert semantics).
+- Retry metrics are emitted through OpenTelemetry metric instruments (`{{productSlug}}_db_retry_attempts_total`, `{{productSlug}}_db_retry_backoff_seconds`, `{{productSlug}}_db_operation_seconds`), which can be exported to Prometheus via your OpenTelemetry collector pipeline.
+
+### Entity Database
+
+Stores user profiles and credentials.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.entity.type` | `sqlite` | Database type (`sqlite` or `postgres`) |
+
+**`database.entity.postgres.*`** is only read when `database.entity.type: postgres`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.entity.postgres.hostname` | `""` | Database server hostname |
+| `database.entity.postgres.port` | `0` | Database server port |
+| `database.entity.postgres.name` | `""` | Database name |
+| `database.entity.postgres.username` | `""` | Database username |
+| `database.entity.postgres.password` | `""` | Database password |
+| `database.entity.postgres.sslmode` | `""` | SSL mode (`disable`, `require`, `verify-ca`, `verify-full`) |
+| `database.entity.postgres.max_open_conns` | `500` | Maximum number of open connections |
+| `database.entity.postgres.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.entity.postgres.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.entity.postgres.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.entity.postgres.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.entity.postgres.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+**`database.entity.sqlite.*`** is only read when `database.entity.type: sqlite`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.entity.sqlite.path` | `database/entitydb.db` | SQLite database file path |
+| `database.entity.sqlite.options` | `_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)` | SQLite connection options |
+| `database.entity.sqlite.max_open_conns` | `500` | Maximum number of open connections |
+| `database.entity.sqlite.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.entity.sqlite.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.entity.sqlite.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.entity.sqlite.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.entity.sqlite.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+### Runtime-persistent Database
+
+Stores SSO sessions, revoked tokens, consent records, and account access state (suspensions, sign-in locks, failed-attempt counts, and last sign-in times). This database is required. <ProductName /> fails to start when `database.runtime_persistent` is not configured.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.runtime_persistent.type` | `sqlite` | Database type (`sqlite` or `postgres`) |
+
+**`database.runtime_persistent.postgres.*`** is only read when `database.runtime_persistent.type: postgres`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.runtime_persistent.postgres.hostname` | `""` | Database server hostname |
+| `database.runtime_persistent.postgres.port` | `0` | Database server port |
+| `database.runtime_persistent.postgres.name` | `""` | Database name |
+| `database.runtime_persistent.postgres.username` | `""` | Database username |
+| `database.runtime_persistent.postgres.password` | `""` | Database password |
+| `database.runtime_persistent.postgres.sslmode` | `""` | SSL mode (`disable`, `require`, `verify-ca`, `verify-full`) |
+| `database.runtime_persistent.postgres.max_open_conns` | `500` | Maximum number of open connections |
+| `database.runtime_persistent.postgres.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.runtime_persistent.postgres.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.runtime_persistent.postgres.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.runtime_persistent.postgres.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.runtime_persistent.postgres.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+**`database.runtime_persistent.sqlite.*`** is only read when `database.runtime_persistent.type: sqlite`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `database.runtime_persistent.sqlite.path` | `database/runtime_persistent.db` | SQLite database file path |
+| `database.runtime_persistent.sqlite.options` | `_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)` | SQLite connection options |
+| `database.runtime_persistent.sqlite.max_open_conns` | `500` | Maximum number of open connections |
+| `database.runtime_persistent.sqlite.max_idle_conns` | `100` | Maximum number of idle connections |
+| `database.runtime_persistent.sqlite.conn_max_lifetime` | `3600` | Maximum connection lifetime in seconds |
+| `database.runtime_persistent.sqlite.max_retries` | `3` | Maximum retry attempts for transient errors |
+| `database.runtime_persistent.sqlite.min_retry_backoff_ms` | `50` | Minimum delay before retrying in milliseconds |
+| `database.runtime_persistent.sqlite.max_retry_backoff_ms` | `2000` | Maximum delay before retrying in milliseconds |
+
+## Cache Configuration
+
+<ProductName /> includes both in-memory and Redis-backed caching to improve performance.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `cache.disabled` | `false` | If `true`, disables caching entirely |
+| `cache.type` | `inmemory` | Cache type (`inmemory` or `redis`). When `cache.type` is `redis`, <ProductName /> does not use the periodic cleanup routine. |
+| `cache.size` | `1000` | Maximum number of cache entries |
+| `cache.ttl` | `3600` | Default time-to-live for cache entries in seconds. `ServerConfigByNameCache` does not use it: see [Cache Property Overrides](#cache-property-overrides) |
+| `cache.eviction_policy` | `LRU` | Cache eviction policy (`LRU` - Least Recently Used) |
+| `cache.cleanup_interval` | `300` | In-memory only. Interval in seconds to clean up expired entries. Not used when `cache.type` is `redis`. |
+| `cache.properties[]` | `[]` | Per-cache overrides for `name`, `disabled`, `size`, `ttl`, and `eviction_policy` |
+| `cache.redis.address` | `""` | Redis server address in `host:port` format |
+| `cache.redis.username` | `""` | Redis username |
+| `cache.redis.password` | `""` | Redis password |
+| `cache.redis.db` | `0` | Redis database index |
+| `cache.redis.key_prefix` | `{{productSlug}}` | Prefix added to all Redis cache keys |
+| `cache.redis.max_retries` | `5` | Maximum retry attempts for transient Redis network and timeout issues |
+| `cache.redis.min_retry_backoff_ms` | `10` | Minimum delay before Redis retries in milliseconds |
+| `cache.redis.max_retry_backoff_ms` | `100` | Maximum delay before Redis retries in milliseconds |
+| `cache.redis.dial_timeout_ms` | `5000` | Redis connection (dial) timeout in milliseconds |
+| `cache.redis.read_timeout_ms` | `3000` | Redis read timeout in milliseconds |
+| `cache.redis.write_timeout_ms` | `3000` | Redis write timeout in milliseconds |
+| `cache.redis.tls.enabled` | `false` | Connect to Redis over TLS. Required for TLS-only Redis endpoints |
+| `cache.redis.tls.ca_file` | `""` | Path to a PEM file with the CA certificate(s) used to verify the Redis server. Leave empty to use the system CA pool |
+| `cache.redis.tls.cert_file` | `""` | Path to the PEM client certificate for mutual TLS. Must be set together with `key_file` |
+| `cache.redis.tls.key_file` | `""` | Path to the PEM client private key for mutual TLS. Must be set together with `cert_file` |
+| `cache.redis.tls.server_name` | `""` | Server name used to verify the Redis certificate. Defaults to the host in `address` |
+| `cache.redis.tls.insecure_skip_verify` | `false` | Skip Redis server certificate verification. Do not use in production |
+
+### Cache Property Overrides
+
+Use `cache.properties` when you want to override cache behavior for a specific internal cache instead of changing the global cache settings for all caches.
+
+Each item in `cache.properties` supports these fields:
+
+| Field | Required | Description |
+|---------|---------|-------------|
+| `name` | Yes | Internal cache name to override. The value must match the cache name exactly. |
+| `disabled` | No | Disables only that cache when set to `true`. |
+| `size` | No | Maximum number of entries for that cache. This setting applies to in-memory caches only. |
+| `ttl` | No | Time-to-live for that cache in seconds. |
+| `eviction_policy` | No | Eviction policy for that cache. Supported values are `LRU` and `LFU`. This setting applies to in-memory caches only. |
+
+If you omit a field in a `cache.properties` entry, <ProductName /> falls back to the corresponding global `cache.*` setting. The one exception is the `ttl` of `ServerConfigByNameCache`, described below.
+
+That means you can override only the fields you need. <ProductName /> continues to use the global cache settings for any fields you leave unset.
+
+<ProductName /> currently uses cache names such as:
+
+- `ApplicationByIDCache`
+- `ApplicationByNameCache`
+- `OAuthAppCache`
+- `FlowByIDCache`
+- `FlowByHandleCache`
+- `CertificateByIDCache`
+- `CertificateByReferenceCache`
+- `EntityTypeByIDCache`
+- `EntityTypeByHandleCache`
+- `FlowGraphCache`
+- `ServerConfigByNameCache`
+
+`ServerConfigByNameCache` keeps an entry for 30 seconds unless a `cache.properties` entry sets its `ttl`, so a runtime server configuration change reaches every node within that time. The global `cache.ttl` does not apply to it.
+
+:::note
+`FlowGraphCache` is always in-memory. It caches process-local flow graph Go objects during flow execution, not shared system-level cache data.
+:::
+
+:::note
+When `cache.type` is `redis`, per-cache `ttl` and `disabled` remain useful. Per-cache `size` and `eviction_policy` do not affect Redis behavior because Redis manages memory and eviction independently.
+:::
+
+### Deployment-Scoped Entries
+
+Every cache entry belongs to the deployment the request acts for, the same deployment the stores read and write rows for. Two deployments served by one <ProductName /> process, or sharing one Redis server, never read or remove each other's entries, even when they hold entries under the same key.
+
+- Work that runs outside a request, such as a background task, acts for the deployment in `server.identifier`.
+- Clearing an in-memory cache removes its entries for every deployment. A Redis cache is not cleared; its entries expire after their time-to-live.
+
+### Redis Cache Configuration
+
+Set `cache.type` to `redis` and configure `cache.redis.address` to enable Redis-backed cache storage.
+
+```yaml
+cache:
+  type: "redis"
+  ttl: 3600
+  redis:
+    address: "localhost:6379"
+    username: ""
+    password: ""
+    db: 0
+    key_prefix: "thunderid"
+    max_retries: 5
+    min_retry_backoff_ms: 10
+    max_retry_backoff_ms: 100
+    dial_timeout_ms: 5000
+    read_timeout_ms: 3000
+    write_timeout_ms: 3000
+    tls:
+      enabled: false
+      ca_file: ""
+      cert_file: ""
+      key_file: ""
+      server_name: ""
+      insecure_skip_verify: false
+```
+
+:::note
+When Redis caching is enabled, <ProductName /> expires keys automatically based on TTL.
+:::
+
+:::warning
+If <ProductName /> cannot connect to Redis during startup, it disables the cache layer.
+:::
+
+## JWT Configuration
+
+Controls JWT (JSON Web Token) generation and validation.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `jwt.validity_period` | `3600` | Default JWT validity period in seconds (1 hour) |
+| `jwt.audience` | `application` | Default audience claim for JWTs |
+| `jwt.preferred_key_id` | `default-key` | Key ID to use for signing JWTs |
+| `jwt.leeway` | `30` | Clock skew tolerance in seconds for token validation. A token that <ProductName /> issued expires at its `exp` without it when presented as an access token, a refresh token, or a token exchange `subject_token` or `actor_token` |
+
+## OAuth Configuration
+
+OAuth 2.0 and OpenID Connect settings.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `oauth.refresh_token.renew_on_grant` | `true` | If `true`, issues a new refresh token on each access token grant. Set to `false` to reuse the existing refresh token until it expires |
+| `oauth.refresh_token.revoke_previous_on_renew` | `true` | If `true`, revokes the consumed refresh token after a successful renewal. Applies when `renew_on_grant` is enabled |
+| `oauth.refresh_token.validity_period` | `86400` | Refresh token validity period in seconds (24 hours) |
+| `oauth.token_revocation.enabled` | `true` | If `true`, enables token revocation on the authorization server: the RFC 7009 endpoint (`/oauth2/revoke`), the implicit revocation triggers, and the check that rejects revoked tokens during introspection, the refresh grant, and token exchange. Setting it to `false` turns off all of them, not only the endpoint. See [Token Revocation](../../guides/protocols/oauth-oidc/token-revocation) |
+| `oauth.revocation.token_family.on_explicit_revoke` | `true` | If `true`, revoking a token through `/oauth2/revoke` also revokes every other token of the same authorization grant |
+| `oauth.revocation.token_family.on_refresh_replay` | `true` | If `true`, presenting a refresh token that has already been rotated out revokes every token of that grant. Requires `oauth.refresh_token.renew_on_grant`, since a refresh token can only be replayed once it has been rotated |
+| `oauth.revocation.token_family.on_code_replay` | `true` | If `true`, redeeming an authorization code a second time revokes every token issued from that code |
+| `oauth.authorization_code.validity_period` | `600` | Authorization code validity period in seconds (10 minutes) |
+| `oauth.authorization_request.validity_period` | `3600` | How long the authorization request context stays valid while the user completes the login flow, in seconds (60 minutes). A non-positive value falls back to the default |
+| `oauth.dcr.enabled` | `true` | If `true`, enables the Dynamic Client Registration endpoint |
+| `oauth.dcr.insecure` | `false` | If `true`, allows insecure dynamic client registration (development only) |
+| `oauth.client_assertion.max_lifetime` | `300` | Maximum lifetime of a `private_key_jwt` client assertion in seconds. The `exp` claim must not be later than `iat` plus this value, or the current time plus this value when `iat` is absent |
+| `oauth.client_assertion.max_iat_age` | `60` | Maximum age of a `private_key_jwt` client assertion's `iat` claim in seconds. Assertions with an older `iat` are rejected |
+| `oauth.cimd.enabled` | `true` | If `true`, advertises `client_id_metadata_document_supported` in the authorization server metadata, so MCP clients that support Client ID Metadata Documents identify themselves with one. Set it to `false` if MCP clients should register through Dynamic Client Registration instead. It doesn't affect registering clients from a document in the Console. See [Register an MCP Client from Its Metadata Document](../../guides/mcp/mcp-clients/client-id-metadata-document) |
+| `oauth.id_jag.issuance.enabled` | `true` | A deployment-wide switch over the ID-JAG setting on each application and agent. If `false`, a token exchange request for an ID-JAG (`requested_token_type=urn:ietf:params:oauth:token-type:id-jag`) fails with `invalid_target`, whatever the client's setting. Ordinary token exchange keeps working. It does not block enabling ID-JAG on an application or agent. Issuance also needs `urn:ietf:params:oauth:grant-type:token-exchange` in `oauth.allowed_grant_types`. See [Issue Identity Assertions (ID-JAG)](../../guides/protocols/oauth-oidc/identity-assertion-grant/issue-identity-assertions) |
+| `oauth.id_jag.acceptance.enabled` | `true` | A deployment-wide switch over the ID-JAG setting on each trusted issuer connection. If `false`, the JWT bearer grant is not served, because it accepts only ID-JAGs: a token request with that grant fails with `unsupported_grant_type`, and the discovery documents omit the grant and the ID-JAG grant profile. Acceptance also needs `urn:ietf:params:oauth:grant-type:jwt-bearer` in `oauth.allowed_grant_types`. See [Accept Identity Assertions from an External IdP](../../guides/protocols/oauth-oidc/identity-assertion-grant/accept-identity-assertions) |
+| `oauth.authorization_details.processor_timeout` | `5` | Timeout of one call to an authorization details type's [processor](../../guides/integrations/authorization-details-processor), in seconds. The value must be from 1 to 30 |
+| `oauth.authorization_details.type_metadata_enabled` | `true` | If `true`, serves the authorization details type metadata endpoint and advertises it as `authorization_details_types_endpoint` in the authorization server metadata. `authorization_details_types_supported` is advertised either way. See [Rich Authorization Requests](../../guides/protocols/oauth-oidc/rich-authorization-requests#discover-supported-types) |
+| `oauth.allowed_auth_methods` | `["client_secret_basic", "client_secret_post", "private_key_jwt", "none"]` | Client token endpoint authentication methods allowed during client registration |
+| `oauth.allowed_response_types` | `["code"]` | OAuth response types allowed during client registration |
+| `oauth.allowed_grant_types` | `["client_credentials", "authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:openid:params:grant-type:ciba", "urn:ietf:params:oauth:grant-type:jwt-bearer"]` | OAuth grant types allowed during client registration |
+| `oauth.allow_wildcard_redirect_uri` | `false` | If `true`, allows wildcard patterns in registered redirect URIs: `*` and `**` in the path component, and `*` in the host component (label-internal, alphanumeric only). When `false`, only exact redirect URI matching is performed and registering a wildcard URI returns a `400 Bad Request` error. |
+| `oauth.send_server_errors_to_client` | `false` | If `true`, an authentication flow failure that maps to the OAuth `server_error` code is reported to the client, as RFC 6749 section 4.1.2.1 requires. If `false`, the authorization code flow shows the error page instead of redirecting to the client, and CIBA leaves the request pending so the polling client times out. Denials (`access_denied`) are always reported to the client and are not affected by this setting. |
+
+:::note
+Set `oauth.client_assertion.max_lifetime` and `oauth.client_assertion.max_iat_age` together, each greater than `0`. When both are unset, the `iat` and lifetime checks on client assertions are skipped.
+:::
+
+:::note
+Enabling `oauth.allow_wildcard_redirect_uri` affects all applications in the deployment. See [Use Wildcard Redirect URIs](../../guides/applications/application-settings#use-wildcard-redirect-uris) for pattern syntax and matching rules.
+:::
+
+:::warning
+If you are upgrading from an earlier release, remove the `oauth.token_exchange` block from `deployment.yaml`. The server does not start while `deployment.yaml` has it. Tokens exchanged before the upgrade under the earlier default, `none`, carry no token family, so revoking the grant they came from does not revoke them. See [Where `tfid` Comes From](../../guides/protocols/oauth-oidc/token-revocation#where-tfid-comes-from).
+:::
+
+## Flow Configuration
+
+Authentication and registration flow settings.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `flow.max_version_history` | `10` | Maximum number of flow versions to retain |
+| `flow.auto_infer_registration` | `true` | If `true`, automatically infers registration from authentication flows |
+| `flow.executors` | *(all built-in executors)* | Whitelist of built-in executor names to register at startup. Omit the key or leave the list empty to register every built-in executor. When set, only the listed executors are available; flows that reference other executors fail validation at startup. Unknown names cause startup to fail. Duplicate names are ignored. The system flows built into the server need `AccessChangeValidator`, `CriteriaRevocationExecutor`, `PreRevocationExecutor`, and `SessionRevocationExecutor`; the server does not start without them. |
+
+### Built-in Executors
+
+Use `flow.executors` to limit which built-in flow executors the server registers. This setting applies only to built-in executors. When you embed <ProductName /> and register custom executors programmatically, call `RegisterExecutor` on the registry returned by `Initialize` after startup; `flow.executors` does not affect custom executors.
+
+**Register all built-in executors (default):**
+
+Omit `flow.executors` or leave it empty:
+
+```yaml
+flow:
+  max_version_history: 10
+  auto_infer_registration: true
+  # executors: []  # optional; omit or empty registers all built-in executors
+```
+
+**Register a subset:**
+
+List only the executor names you need, together with the four the system flows need. Built-in executors not in the list are excluded:
+
+```yaml
+flow:
+  executors:
+    - CredentialsAuthExecutor
+    - InviteExecutor
+    - AccessChangeValidator
+    - CriteriaRevocationExecutor
+    - PreRevocationExecutor
+    - SessionRevocationExecutor
+```
+
+For the complete list of built-in executor names and configuration details, see [Executor Details and Configuration](../../guides/flows/advanced-configurations#executor-details-and-configuration).
+
+## Session Configuration
+
+Controls which sign-ins record a [session](../../key-concepts/authentication/sessions), and the limits the SSO session timeouts must respect. The timeouts themselves are runtime settings in the `session` server-config section. See [Configure Session Lifetime](../../guides/flows/single-sign-on#configure-session-lifetime).
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `session.tracking.enabled` | `true` | If `true`, a sign-in through a flow without the session nodes records a [direct session](../../key-concepts/authentication/sessions#sign-ins-without-sso). If `false`, such a sign-in records no session, so it cannot be listed or ended, and its tokens carry no `sid` claim and aren't held to the session timeouts. A flow with the session nodes still records its SSO session, so SSO is not affected. The setting applies to new sign-ins: sessions recorded earlier keep working until they end |
+| `session.activity_refresh_interval_seconds` | `60` | The shortest time, in seconds, between two writes of an SSO session's activity. Reusing a session within this time of the last write skips the write that moves its idle deadline. The idle timeout in the `session` section must be longer than this value. |
+| `session.max_idle_timeout_seconds` | `2592000` | The longest idle timeout, in seconds, that the `session` section may set (30 days by default). A longer one is rejected with `SCF-1003`. A stored timeout longer than a maximum you lower later applies as the maximum. |
+| `session.max_absolute_timeout_seconds` | `31536000` | The longest absolute timeout, in seconds, that the `session` section may set (365 days by default). A longer one is rejected with `SCF-1003`. A stored timeout longer than a maximum you lower later applies as the maximum. |
+
+**Example:**
+```yaml
+session:
+  tracking:
+    enabled: false
+```
+
+## User Configuration
+
+User management settings.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `user.indexed_attributes` | `["username", "email", "mobile_number"]` | User attributes that are indexed for fast `lookups` |
+| `user.self_service.max_authentication_age_seconds` | `180` | How long, in seconds, a sign-in stays recent enough for a self-service change that proves no current credential: setting a credential the user does not hold yet, changing an attribute of type `email` or `mobile`, or setting a personal agent's credentials. `0` or a negative value turns the check off. See [Let Users Change Their Own Account](../../guides/users/manage-users#let-users-change-their-own-account). |
+
+An indexed attribute's value can be a single scalar value or a list of scalar values. A list indexes each scalar element separately, so a user can be looked up by any one of them. Non-scalar elements in the list (for example, a nested object) are skipped and are not indexed. For example, a user with `email` set to `["primary@example.com", "secondary@example.com"]` can be identified, searched, or filtered by either address.
+
+A list can hold at most 100 scalar values for one indexed attribute. A request that exceeds this fails schema validation.
+
+:::note
+List values aren't checked for uniqueness, so two users can hold the same value in a list. A value that more than one user holds can't be used to identify either of them.
+:::
+
+:::note
+If the same attribute name is present in both schema attributes and system attributes, the system attribute's scalar value or values are indexed and the schema attribute's scalar value or values are not. If the system attribute has no scalar value to index (for example, it is empty), the schema attribute's values are indexed instead.
+:::
+
+## Declarative Resources
+
+Controls declarative configuration support.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `declarative_resources.enabled` | `false` | If `true`, enables declarative resource configuration |
+
+### Store Modes
+
+Each resource type sets its own store mode in `<type>.store`, for example `group.store` and `role.store`.
+
+| Mode | Behavior |
+|------|----------|
+| `mutable` | Resources live in the database and are managed through the Console or API. |
+| `declarative` | Resources come only from declarative files and are read-only. Nothing is written to the database, including group and role memberships. |
+| `composite` | Declarative resources can't be changed or removed, and database resources are managed through the Console or API. Memberships added through the Console or API are stored in the database for both kinds of group or role, so they stay writable. Memberships a declaration file lists are fixed and can't be removed. |
+
+If `group.store` or `role.store` isn't set, that type behaves as `declarative` when `declarative_resources.enabled` is `true`, and as `mutable` otherwise.
+
+### Resource Loading Precedence
+
+At startup, <ProductName /> resolves declarative resources using the following precedence. Only the first matching source is used. Sources are not merged.
+
+| Priority | Source | When active |
+|----------|--------|-------------|
+| 1 | Single file passed via `./start.sh <file>` | `--resources` flag is set |
+| 2 | `*.yaml`/`*.yml` files placed directly in `config/resources/` (not in subdirectories) | Flag not set; at least one root-level YAML file exists |
+| 3 | Per-type subdirectories under `config/resources/` (e.g. `config/resources/groups/`) | Flag not set; no root-level YAML files found |
+
+If `--resources` is set, `config/resources/` is not read at all, regardless of what files it contains. The two sources never merge.
+
+### Start <ProductName/> With a Resources File
+
+Pass a single multi-document YAML file to the server at startup as a positional argument to `start.sh`. The file is forwarded to the server binary as the `-resources` flag and read directly at startup.
+
+```bash
+./start.sh resources.yml
+```
+
+With environment variable substitution:
+
+```bash
+./start.sh resources.yml --env my.env
+```
+
+Each document in the file must declare its type with a `resource_type: <type>` field. Supported types:
+
+```text
+application, connection, flow, group, layout, notification_template,
+organization_unit, resource_server, role, theme, translation, user, user_schema
+```
+
+Example single file:
+
+```yaml
+resource_type: application
+name: My App
+ouHandle: default
+authFlowHandle: default-flow
+---
+resource_type: group
+name: admins
+description: Administrators
+```
+
+:::warning
+When `--resources` is active, any files in `config/resources/`, including per-type subdirectories, are silently ignored. If you need files from the directory to be loaded, do not pass a `--resources` argument.
+:::
+
+### Resources Directory (No Startup Flag)
+
+If you do not pass a `--resources` argument, <ProductName /> automatically picks up multi-document YAML files placed directly in the `config/resources/` directory (not in subdirectories). This is priority 2 in the loading precedence and requires no configuration change or restart argument.
+
+Place a multi-document YAML file in `config/resources/`:
+
+```text
+repository/
+  resources/
+    my-resources.yaml   # loaded automatically at startup
+    groups/             # used only when no root-level YAML files exist
+      admins.yaml
+```
+
+The file must use the same `resource_type: <type>` document fields as the single-file startup format. On startup, <ProductName /> scans all `*.yaml` and `*.yml` files at that root level and loads every document whose `resource_type` matches a configured declarative resource type.
+
+:::note
+If any `*.yaml` or `*.yml` file is found at the `config/resources/` root, per-type subdirectories (priority 3) are skipped entirely for that resource type.
+:::
+
+### Helm Deployment
+
+For Helm deployments, this setting is managed through `declarativeResources.enabled` in the Helm values. When enabled, the chart mounts declarative resource files from either a ConfigMap or Secret into the <ProductName /> `config/resources` directory.
+
+Two mounting modes are available. Use the one that fits your resource layout.
+
+#### Combined File Mode
+
+Use `singleFile.keys` to mount one or more combined YAML files (multi-document format with `resource_type: <type>` fields) directly under `config/resources`. Each key in your ConfigMap or Secret is mounted as `<key>.yaml` at that path. <ProductName /> scans the directory at startup and loads every document whose `resource_type` matches a configured declarative resource type.
+
+```yaml
+declarativeResources:
+  enabled: true
+  readOnly: true
+  singleFile:
+    keys:
+      - resources          # mounted as config/resources/resources.yaml
+      - extra-resources    # mounted as config/resources/extra-resources.yaml
+  configMap:
+    name: declarative-resources
+```
+
+The same works with a Secret source (for files containing sensitive values):
+
+```yaml
+declarativeResources:
+  enabled: true
+  readOnly: true
+  singleFile:
+    keys:
+      - resources
+  secret:
+    name: declarative-resources-secret
+```
+
+#### Individual Files Mode
+
+Use `configMap.items` (or `secret.items`) to mount individual files into typed subdirectories under `config/resources`. Each item maps a ConfigMap/Secret key to a specific path.
+
+```yaml
+declarativeResources:
+  enabled: true
+  readOnly: true
+  configMap:
+    name: declarative-resources
+    items:
+      # Format 1: string shorthand; key and path are the same
+      - "connections/google.yaml"
+      # Format 2: explicit key/path mapping
+      - key: app1
+        path: applications/application1.yaml
+      # Format 3: per-item mountPath override (absolute path)
+      - key: org-default
+        path: organization_units/default.yaml
+        mountPath: /opt/thunderid/config/resources/organization_units/default.yaml
+```
+
+:::note
+`singleFile.keys` and `configMap.items` / `secret.items` are mutually exclusive.
+:::
+
+Notification templates (email and SMS) are managed at runtime and are also supported as declarative resources (`resource_type: notification_template`). See [Notification Templates](../guides/notifications/templates.mdx) for authoring and Console management, and [Import Declarative Resources](../guides/declarative-configurations/import-resources.mdx#notification-templates) for the declarative schema.
+
+## Resource Configuration
+
+Authorization resource settings.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `resource.default_delimiter` | `:` | Default delimiter for resource hierarchies |
+
+## Authorization Details Type Configuration
+
+Settings for the registry of RFC 9396 authorization details types.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `authorization_detail_type.store` | `composite` | Where [authorization details types](../../guides/intents) are read from. `mutable` is the database alone. `declarative` is files alone, and registration through the API is refused. `composite` is both: listings merge the two, registration writes to the database, and a type declared in a file is read-only through the API. If unset, `declarative_resources.enabled` decides between `declarative` and `mutable` |
+
+## Resource Sharing Configuration
+
+Controls whether a resource can reach an organization unit outside the tree that owns it.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `resource_sharing.allow_child_ou_cross_tree_sharing` | `false` | If `true`, an organization unit that has a parent can share a resource with a root organization unit in another tree. If `false`, only a root organization unit can share outside its own tree. |
+
+Organization units form separate trees. Sharing within a tree is always permitted and is not affected by this setting. 
+A root organization unit can always share with another root OU. This setting governs the other case, where an organization unit that sits inside a tree shares outward. Keeping it `false` means a resource leaves a tree only by decision of that tree's root.
+
+```yaml
+resource_sharing:
+  allow_child_ou_cross_tree_sharing: false
+```
+
+## Observability Configuration
+
+Monitoring and observability settings. <ProductName /> supports three output backends: console, file, and OpenTelemetry (OTel). You can enable any combination of them independently.
+
+### Top-Level Settings
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `observability.enabled` | `false` | If `true`, enables the observability system. All output backends are inactive when this is `false`. |
+| `observability.failure_mode` | `lenient` | Controls how initialization failures in subscribers are handled. `lenient` logs a warning and continues with the remaining subscribers. `strict` stops initialization and returns an error if any subscriber fails. |
+
+### Console Output
+
+Writes events to standard output. Useful for local development and containerized deployments that collect stdout logs.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `observability.output.console.enabled` | `false` | If `true`, outputs observability events to the console |
+| `observability.output.console.format` | `json` | Output format: `json` or `text` |
+| `observability.output.console.categories` | `["observability.all"]` | Event categories to output. See [Event Categories](#event-categories) for valid values. |
+
+### File Output
+
+Writes events to a local file. The file subscriber appends events in the configured format and creates the output directory automatically if it does not exist.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `observability.output.file.enabled` | `false` | If `true`, outputs observability events to a file |
+| `observability.output.file.file_path` | `logs/observability/observability.log` (relative to the installation directory) | Path to the output file. The directory is created automatically. |
+| `observability.output.file.format` | `json` | Output format: `json` |
+| `observability.output.file.categories` | `["observability.all"]` | Event categories to write. See [Event Categories](#event-categories) for valid values. |
+
+### OpenTelemetry Output
+
+Exports events as OpenTelemetry spans to an OTLP-compatible backend such as Jaeger, Grafana Tempo, or an OpenTelemetry Collector. Events with the same `TraceID` are grouped into a single trace.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `observability.output.opentelemetry.enabled` | `false` | If `true`, exports observability events as OpenTelemetry spans |
+| `observability.output.opentelemetry.exporter_type` | `otlp` | Exporter type: `otlp` (gRPC, for production) or `stdout` (for debugging) |
+| `observability.output.opentelemetry.otlp_endpoint` | `""` | OTLP gRPC endpoint, for example `localhost:4317`. Required when `exporter_type` is `otlp`. |
+| `observability.output.opentelemetry.service_name` | `""` | Service name included in all emitted spans. When empty, it is derived from `server.product_name`: lowercased, with each run of characters other than letters and digits replaced by a hyphen, and an `-iam` suffix. For example, `Acme Identity` gives `acme-identity-iam`. |
+| `observability.output.opentelemetry.service_version` | `""` | Service version included in span resource attributes, for example `1.0.0` |
+| `observability.output.opentelemetry.environment` | `""` | Deployment environment included in span resource attributes, for example `production` |
+| `observability.output.opentelemetry.sample_rate` | `1.0` | Fraction of traces to sample. `1.0` samples all traces; `0.5` samples half. |
+| `observability.output.opentelemetry.categories` | `["observability.all"]` | Event categories to export. See [Event Categories](#event-categories) for valid values. |
+| `observability.output.opentelemetry.insecure` | `false` | If `true`, disables TLS for the OTLP connection. Use only in development environments. |
+
+### Event Categories
+
+Use these values in any `categories` list to filter which events a subscriber receives:
+
+| Value | Description |
+|-------|-------------|
+| `observability.all` | Matches all events regardless of type (default) |
+| `observability.authentication` | Token issuance and revocation events, back-channel logout delivery, revocation store outages, automatic account locks, and unlocks by a recovery flow |
+| `observability.authorization` | Authorization-related events |
+| `observability.flows` | Authentication and registration flow execution events |
+| `observability.administration` | Suspend, unsuspend, and unlock operations by an administrator, agent lifespan changes, server configuration writes, and email address and mobile number verification |
+
+### Example
+
+The following `deployment.yaml` snippet enables console output and OpenTelemetry export to a local collector:
+
+```yaml
+observability:
+  enabled: true
+  failure_mode: lenient
+  output:
+    console:
+      enabled: true
+      format: json
+      categories:
+        - observability.all
+    opentelemetry:
+      enabled: true
+      exporter_type: otlp
+      otlp_endpoint: "localhost:4317"
+      service_name: "thunderid-iam"
+      service_version: "1.0.0"
+      environment: "production"
+      sample_rate: 1.0
+      insecure: false
+      categories:
+        - observability.all
+```
+
+## Crypto Configuration
+
+Cryptographic settings for encryption and signing.
+
+### Encryption
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `crypto.encryption.key` | `file://config/certs/crypto.key` | Path to encryption key file |
+
+### Password Hashing
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `crypto.password_hashing.algorithm` | `PBKDF2` | Password hashing algorithm: `PBKDF2`, `ARGON2ID`, or `SHA256` |
+
+**`crypto.password_hashing.pbkdf2.*`** applies only when `crypto.password_hashing.algorithm` is `PBKDF2`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `crypto.password_hashing.pbkdf2.iterations` | `600000` | Number of iterations |
+| `crypto.password_hashing.pbkdf2.key_size` | `32` | Derived key size in bytes |
+| `crypto.password_hashing.pbkdf2.salt_size` | `16` | Salt size in bytes |
+
+**`crypto.password_hashing.argon2id.*`** applies only when `crypto.password_hashing.algorithm` is `ARGON2ID`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `crypto.password_hashing.argon2id.iterations` | `2` | Number of passes over memory |
+| `crypto.password_hashing.argon2id.memory` | `19456` | Memory cost in KiB |
+| `crypto.password_hashing.argon2id.parallelism` | `1` | Number of parallel lanes |
+| `crypto.password_hashing.argon2id.key_size` | `32` | Derived key size in bytes |
+| `crypto.password_hashing.argon2id.salt_size` | `16` | Salt size in bytes |
+
+**`crypto.password_hashing.sha256.*`** applies only when `crypto.password_hashing.algorithm` is `SHA256`:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `crypto.password_hashing.sha256.salt_size` | `16` | Salt size in bytes |
+
+<ProductName /> stores the algorithm and parameters with each hashed credential. If you change the algorithm or its parameters, <ProductName /> uses the new settings only for credentials created or updated afterward. Existing credentials keep verifying with the settings they were hashed with.
+
+### Signing Keys
+
+Signing keys are configured as an array. Each key has the following properties:
+
+| Setting | Description |
+|---------|-------------|
+| `crypto.keys[].id` | Unique identifier for the key |
+| `crypto.keys[].cert_file` | Path to certificate file |
+| `crypto.keys[].key_file` | Path to private key file |
+
+**Default Key:**
+```yaml
+- id: "default-key"
+  cert_file: "config/certs/signing.cert"
+  key_file: "config/certs/signing.key"
+```
+
+The key type under `crypto.keys` determines the algorithm in `id_token_signing_alg_values_supported` in the OIDC discovery document. RSA keys advertise `RS256`; ECDSA `P-256`, `P-384`, and `P-521` keys advertise `ES256`, `ES384`, and `ES512`; Ed25519 keys advertise `EdDSA`; ML-DSA-44, ML-DSA-65, and ML-DSA-87 keys advertise `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`. If multiple keys are configured, all resulting algorithms are included without duplicates.
+
+#### Sign Tokens with ML-DSA
+
+ML-DSA keys go in `crypto.keys` like any other signing key. Adding one publishes it at the [JWKS](../guides/protocols/oauth-oidc/jwks.mdx) endpoint as an `AKP` key (RFC 9964) and advertises its algorithm. Tokens are signed with it only when `jwt.preferred_key_id` names it, or when an application selects its algorithm. To create the key, choose which tokens it signs, and roll back, see [Adopt Post-Quantum Cryptography](./post-quantum.mdx).
+
+#### ML-DSA Key Format
+
+<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in RFC 9881. By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create or convert a key. [Adopt Post-Quantum Cryptography](./post-quantum.mdx#create-an-ml-dsa-key-and-certificate) shows the commands to create a key in this format.
+
+To convert an existing key that holds both the seed and the expanded key, write the seed-only key to a new file:
+
+```bash
+openssl pkey -in mldsa-signing.key -provparam ml-dsa.output_formats=seed-only -out mldsa-signing-seed.key
+```
+
+Then set `key_file` to the new file. The key pair does not change, so the existing certificate and issued tokens stay valid. Keep the original key file until the server runs with the new one.
+
+A key that holds only the expanded key cannot be converted because it does not contain the seed. Generate a new key pair and rotate to it instead.
+
+## Attribute Cache Configuration
+
+During an authorization flow, <ProductName /> caches the resolved user attributes in the runtime store and references them from tokens through the `aci` claim. These attributes are stored as plaintext by default. Enable encryption to store them encrypted at rest using the key from `crypto.encryption.key`.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `attribute_cache.encryption.enabled` | `false` | When `true`, cached user attributes are encrypted (AES-GCM) before being written to the runtime store and decrypted on read. Requires `crypto.encryption.key` to be configured. |
+
+:::warning
+Treat `attribute_cache.encryption.enabled` as a set-once value. It is applied on both write and read with no format detection, so changing it while cached entries still exist causes failures: after enabling it, entries written as plaintext can no longer be decrypted; after disabling it, encrypted entries are read without decryption. Before changing it, clear the attribute cache (or wait for all entries to expire), then restart.
+:::
+
+## Email Configuration
+
+<ProductName /> sends email through email providers that you create as connections, and each email step in a flow selects the provider it sends through. See [Configure an Email Provider](../../guides/notifications/email-providers).
+
+:::warning
+If you are upgrading from an earlier release, remove the `email.smtp` block from `deployment.yaml`, or `configuration.email.smtp` from your Helm values. The server does not start while `deployment.yaml` has an `email` block, and the Helm chart does not render while `configuration.email.smtp.host` is set. To move those settings to an email provider, see [Migrate From `email.smtp`](../../guides/notifications/email-providers#migrate-from-emailsmtp).
+:::
+
+Server-sent email that is not part of a flow, such as the automatic account-lock notice, goes through the default email sender. See [Notification Defaults](#notification-defaults).
+
+## Notification Configuration
+
+Controls notification delivery behaviour, including OTP generation parameters and notification-template content limits.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `notification.otp.length` | `6` | OTP character length. Must be in `[4, 10]`. |
+| `notification.otp.use_numeric_only` | `true` | If `true`, OTPs use digits only; if `false`, OTPs use a mixed alphanumeric character set. |
+| `notification.otp.validity_period_seconds` | `120` | OTP validity period in seconds. Must be in `[30, 600]`. |
+| `notification.template.max_subject_length` | `1000` | Maximum email template subject length, in characters. `0` uses the default; a negative value fails startup. |
+| `notification.template.max_email_body_length` | `50000` | Maximum email template body length, in characters. `0` uses the default; a negative value fails startup. |
+| `notification.template.max_sms_body_length` | `4096` | Maximum SMS template body length, in characters. `0` uses the default; a negative value fails startup. |
+
+## Runtime Management Providers
+
+User and agent management providers connect the runtime to the services that manage those identities. The default implementations call <ProductName />'s own user and agent management services. A custom implementation can connect the runtime to your own management services through the same interfaces.
+
+The runtime currently uses these providers for user and agent creation in flows. The interfaces keep runtime code independent of which management services handle those operations.
+
+| Setting | Default behavior | Supported values |
+|---|---|---|
+| `user_mgt_provider.type` | Calls the user management service | `default`, `disabled` |
+| `agent_mgt_provider.type` | Calls the agent management service | `default`, `disabled` |
+
+Configure the built-in providers in `deployment.yaml`. Setting a provider to `disabled` makes runtime creation of users or agents, respectively, fail. A disabled user management provider also fails a credential set in a flow, such as a password reset in a recovery flow. It does not disable the direct management API.
+
+```yaml
+user_mgt_provider:
+  type: default
+agent_mgt_provider:
+  type: default
+```
+
+For an embedded runtime, implement `providers.UserMgtProvider` or `providers.AgentMgtProvider` and pass the implementation through `thunderidengine.WithUserMgtProvider` or `thunderidengine.WithAgentMgtProvider`. The user provider implements `CreateUser` and `UpdateUserCredentials`, and the agent provider implements `CreateAgent`. Custom implementations are supplied through these Go options, not through a custom `type` value in `deployment.yaml`.
+
+`providers.Agent` carries schema values in its `Attributes` JSON, including `name`. The default agent type requires a unique name. A custom provider receives these values through `Attributes`, not a separate `Name` field. The Console label is resolved from the [agent type's display setting](../../guides/agents/agent-schema#display-attribute).
+
+## Authentication Provider Configuration
+
+External authentication provider settings.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `authn_provider.rest.enabled` | `false` | Set to `true` to register the REST authentication provider. When `false`, the rest of the `rest.*` settings are ignored. |
+| `authn_provider.rest.credential_types` | `[]` | Credential keys routed to the REST provider instead of `default`. Valid keys: `provisionedEntityID`, `passkey`, `otp`, `federated`, `magiclink`, `openid4vp`, `password`, `clientSecret`, `flowSecret`. |
+| `authn_provider.rest.base_url` | `""` | Base URL for REST authentication provider |
+| `authn_provider.rest.timeout` | `10` | Request timeout in seconds |
+| `authn_provider.rest.correlation_id_header` | `X-Correlation-ID` | Header used to forward the request's correlation ID (trace ID) to the REST provider. Set a different name if the provider expects one. |
+| `authn_provider.rest.security.api_key` | `""` | API key for REST provider authentication |
+
+### Correlation ID Propagation
+
+Each request is assigned a correlation ID (trace ID), which the server generates when the client does not supply one. <ProductName /> forwards this ID on outbound HTTP calls so a request can be traced across services. The REST authentication provider, the consent service, the flow HTTP request executor, and the Vonage notification provider all set the `X-Correlation-ID` header when it is missing. For the REST authentication provider, the header name is configurable via `authn_provider.rest.correlation_id_header`.
+
+**Example:** forward the correlation ID under a custom header name:
+```yaml
+authn_provider:
+  rest:
+    enabled: true
+    base_url: "https://my-authn-service"
+    correlation_id_header: "X-Trace-Token"
+```
+
+## CORS Configuration
+
+Controls which browser origins may call the <ProductName /> API. Origins are stored in the server-config `cors` section, not in `deployment.yaml`. No origins are allowed by default.
+
+| Field | Description |
+|-------|-------------|
+| `allowedOrigins` | List of allowed origins. Each entry is a literal origin (for example `https://app.example.com`) or a regex object (`{ regex: "^https://...$" }`) matched against the request `Origin` header. The literal `"*"` is rejected, and `"null"` matches the CORS null origin. Any origin not in the list is rejected. |
+
+Add origins in either of these ways:
+
+- **Declarative** - create `config/resources/server_configs/cors.yaml`, then restart:
+  ```yaml
+  name: cors
+  value:
+    allowedOrigins:
+      - "https://app.example.com"
+      - regex: '^https://[a-z0-9-]+\.staging\.example\.com(:[0-9]+)?$'
+  ```
+- **Runtime** - send the new value to `PUT /server-config/cors`; it is applied immediately and merged with the declarative file:
+  ```http
+  PUT /server-config/cors
+  Content-Type: application/json
+
+  { "allowedOrigins": ["https://app.example.com"] }
+  ```
+
+Literal origins are matched after the request `Origin` is normalized. Scheme and host are case-insensitive, a trailing host dot is ignored, and IPv6 hosts use bracket form. Internationalized domain names are compared in ASCII form. Ports must match exactly, so list each port separately. Methods, headers, credentials, and the preflight cache TTL are fixed per route in code; only the origin list is configurable.
+
+:::note
+Anchor every regex with `^` and `$` and escape literal dots. Unanchored patterns produce a startup warning, and invalid patterns stop the server at startup.
+:::
+
+:::warning
+The `null` origin is shared by sandboxed iframes, `file://` and `data:` documents, and some redirects, so allowing `"null"` cannot identify the caller. List it only when you intend to trust those contexts. With credentialed responses, it lets any such page make authenticated requests.
+:::
+
+## Content Security Policy
+
+:::note RUNNING FROM SOURCE WITH MAKE RUN
+CSP headers are not enforced in development. The policy is applied only when static assets are served through the backend server binary.
+:::
+
+Controls where the browser may load scripts, styles, images, fonts, and other resources for the <ProductName /> Console and Gate UIs. The policy is deny-first: any resource that is not explicitly allowed is blocked.
+
+The CSP header is sent only on <ProductName /> Console (`/console/`) and Gate (`/gate/`) responses.
+
+| Field | Description |
+|-------|-------------|
+| `reportOnly` | When `true` (the default), the browser reports violations to its console but still loads the resource, using the `Content-Security-Policy-Report-Only` header. Set it to `false` to enforce the policy and block disallowed resources. |
+| `reportUri` | Optional endpoint the browser posts violation reports to, mapped to the `report-uri` directive. Use a relative path or an `http`/`https` URL. |
+| `directives` | Map of directive name (for example `img-src`) to its list of allowed sources. A directive you list here replaces that directive's baseline value on every CSP path. |
+| `paths` | List of per-path overrides. Each entry has a `location` prefix (for example `/console/`) and its own `directives`. The longest matching `location` applies, and its directives override `directives`, which override the baseline. |
+
+### Deny-First Baseline
+
+Every directive you do not configure falls back to this baseline:
+
+```text
+default-src 'none';
+script-src 'self';
+style-src 'self';
+img-src 'self';
+connect-src 'self';
+frame-ancestors 'none';
+base-uri 'none';
+form-action 'self'
+```
+
+A resource type without a matching directive (for example `font-src`) falls back to `default-src 'none'` and is blocked. On every Console and Gate response, <ProductName /> appends a fresh per-request nonce to `script-src`, and to `style-src-elem` when the policy sets that directive, so the UIs' own inline scripts and styles load. A directive that allows `'unsafe-inline'` gets no nonce, since browsers ignore `'unsafe-inline'` in a directive that has one.
+
+:::warning Overrides replace, not extend
+Listing a directive replaces its baseline value completely. Include `'self'` in your list when you still need same-origin resources. For example, `img-src: ["https://cdn.example.com"]` blocks same-origin images until you add `'self'`.
+:::
+
+### Configure the Policy
+
+Set the policy in any of these ways:
+
+- **Console** - go to **Settings** and open the **Content security policy** tab. Turn **Report only** on or off, and edit the sources of any directive, pressing Enter after each new source. **Shared** holds the top-level `directives`, which apply to both the Console and Gate. Each path already in the policy, such as `/console/`, has its own section listing every directive that applies to it, including the baseline. To add a path, use the declarative or runtime method below. Changing a directive overrides its default value, and **Reset to default** removes the override. Each section ends with a preview of the header it sends, without the per-request nonce described in [Deny-First Baseline](#deny-first-baseline). Select **Save changes** to apply the policy immediately.
+- **Declarative** - create `config/resources/server_configs/csp.yaml`, then restart.
+  ```yaml
+  name: csp
+  value:
+    reportOnly: false
+    paths:
+      - location: "/console/"
+        directives:
+          img-src:
+            - "'self'"
+            - "https://cdn.example.com"
+          style-src-elem:
+            - "'self'"
+            - "https://fonts.googleapis.com"
+          font-src:
+            - "'self'"
+            - "https://fonts.gstatic.com"
+  ```
+- **Runtime** - send the new value to `PUT /server-config/csp`; it is applied immediately:
+  ```http
+  PUT /server-config/csp
+  Content-Type: application/json
+
+  {
+    "reportOnly": false,
+    "paths": [
+      {
+        "location": "/console/",
+        "directives": {"img-src": ["'self'", "https://cdn.example.com"]}
+      }
+    ]
+  }
+  ```
+
+Directives at the top level of `directives` apply to every CSP path, while a `paths` entry applies only to requests under its `location` and overrides the top-level value for that directive.
+
+A `PUT` replaces the entire runtime layer, so include every runtime value you want to keep. <ProductName /> then merges that layer with the declarative `csp.yaml` per directive, including within each `paths` entry: a runtime directive replaces only the declarative directive of the same name for the same `location`. Any directive you configure in neither layer stays at the deny-first baseline.
+
+:::note
+Directive names must match the pattern `^[a-z][a-z0-9-]*$`, and no source may contain whitespace, a semicolon, or a comma. An invalid value is rejected with `SCF-1003` ("Invalid server configuration value").
+:::
+
+## Default Resource Server
+
+Sets the resource server for permission-bearing token requests that omit the `resource` parameter. It is stored in the server-config `defaultResourceServer` section, not in `deployment.yaml`. When no default is configured, a request that contains permission scopes but omits `resource` fails with `invalid_target`. OIDC-only and scopeless requests are not bound to a resource server, so they use the application's default audience (`token.accessToken.defaultAudience`), or the `client_id` when it is unset.
+
+| Field | Description |
+|-------|-------------|
+| `resourceServerId` | The ID of a registered resource server. It must reference an existing resource server, otherwise the update is rejected with `SCF-1003` ("Invalid server configuration value"). |
+
+Set it in either of these ways:
+
+- **Declarative** - create `config/resources/server_configs/defaultResourceServer.yaml`, then restart:
+  ```yaml
+  name: defaultResourceServer
+  value:
+    resourceServerId: "<resource-server-id>"
+  ```
+- **Runtime** - send the new value to `PUT /server-config/defaultResourceServer`; it is applied immediately:
+  ```http
+  PUT /server-config/defaultResourceServer
+  Content-Type: application/json
+
+  { "resourceServerId": "<resource-server-id>" }
+  ```
+
+:::note
+A declarative default takes precedence and locks the setting: while `defaultResourceServer.yaml` sets a value, runtime `PUT /server-config/defaultResourceServer` requests are rejected with `SCF-1007`. Remove the declarative value to manage the default at runtime.
+:::
+
+## Flow Defaults
+
+Controls server-wide default flows, context expiry times for each flow type, and where the sign-in page sends the user when it has no flow to continue. These settings are stored in the server-config `flow` section, not in `deployment.yaml`.
+
+Flow configuration uses the following fields. `selfFlow` uses only `expirySeconds`.
+
+| Field | Description |
+|-------|-------------|
+| `<type>.defaultHandle` | Handle of the flow to use when the application and the organization unit do not pin a specific flow. Empty string means no server default, and the flow type is treated as not configured at the server level. |
+| `<type>.expirySeconds` | How long (in seconds) a started flow context remains valid before it expires. Must be a positive integer. |
+| `defaultReturnUrl` | Where the sign-in page sends the user when it has no flow to continue and no application URL to return to, such as a bookmarked sign-in page. Must be an absolute `http` or `https` URL without credentials, otherwise the update is rejected with `SCF-1003`. It can't be the sign-in page itself, which ignores such a URL to avoid a redirect loop. When no value is in effect, the page asks the user to return to the application. A writable value overrides the one in `flow.yaml`, so clearing the writable value keeps a `flow.yaml` value in effect. |
+
+Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingFlow`, `recoveryFlow`, `signOutFlow`, `selfFlow`, `adminInitiatedFlow`, `agentOnboardingFlow`, `adminAttributeVerificationFlow`, and `adminUserCredentialResetFlow`.
+
+`selfFlow` sets the execution expiry of every `SELF` flow, 30 minutes by default. It has no `defaultHandle`: each start request names its flow by `handle`, such as the shipped `default-self-attribute-verification-flow` or the handle of a custom `SELF` flow. A start without a `handle`, or with one that names no `SELF` flow, is refused before any node runs.
+
+`adminInitiatedFlow` sets the execution expiry of every `ADMIN_INITIATED` flow, 6 hours by default, which is how long the user has to finish the flow from the link it sends. Like `selfFlow`, it has no `defaultHandle`: each start request names its flow by `handle`, such as the shipped `default-admin-attribute-verification-flow`.
+
+`adminAttributeVerificationFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends a user a verification link. Bootstrap sets it to `default-admin-attribute-verification-flow`. Set it to any saved `ADMIN_INITIATED` flow to send links through a custom flow; a handle that names no such flow is refused. With no handle set, the Console does not offer the action. See [Email Address and Mobile Number Verification](../../guides/users/manage-users#email-address-and-mobile-number-verification).
+
+`adminUserCredentialResetFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends a user a credential reset link. Bootstrap sets it to `default-admin-user-credential-reset-flow`. Set it to any saved `ADMIN_INITIATED` flow to reset credentials through a custom flow; a handle that names no such flow is refused. With no handle set, the Console reset dialog does not offer the link. See [Ask a User to Reset a Credential](../../guides/users/manage-users#ask-a-user-to-reset-a-credential).
+
+`agentOnboardingFlow.defaultHandle` selects the Administration flow used when creating an agent in the Console. Bootstrap sets it to `default-agent-onboarding-flow`, which creates agents using their own identity. Set it to any saved agent onboarding Administration flow, including a custom flow, using the runtime API described below. For OBO creation, that flow collects delegation inputs and sets `delegated` through the Provisioning node or an administrator's selection. This Console action reads the server setting directly; it does not use the application and organization-unit fallback below. Direct `POST /agents` requests do not run the onboarding flow. See [Configure agent onboarding](../../guides/agents/manage-agents#configure-agent-onboarding).
+
+The account lifecycle administration flows have their own types: `userSuspendFlow`, `userUnsuspendFlow`, `userUnlockFlow`, `agentSuspendFlow`, `agentUnsuspendFlow`, `agentUnlockFlow`, `applicationSuspendFlow`, and `applicationUnsuspendFlow`. Each names an administration flow run against an existing identity. An administrator starts it with `POST /flow/execute` and the flow's ID, so the resolution order below does not apply to it. Deleting a user, an agent, an application, or an action, and replacing a credential or a client secret, are different: their revocation runs as built-in system flows that no request starts and no server configuration key names. See [Customize the Lifecycle Flows](../../guides/account-protection/suspend-and-restore-accounts#customize-the-lifecycle-flows), [Deletion](../../guides/protocols/oauth-oidc/token-revocation#deletion), and [Action Deletion](../../guides/protocols/oauth-oidc/token-revocation#action-deletion).
+
+**Resolution order:** When an inbound request starts a flow, the effective flow is resolved as follows:
+
+1. Application-level override (the flow ID pinned on the application or agent)
+2. Organization unit default (the flow ID configured on the owning OU)
+3. Server default from this section (the handle is looked up to find the flow ID)
+
+If none of the layers supplies a value, registration, recovery, user-onboarding, and sign-out are left not configured (the feature is treated as disabled for that client). Authentication has no such fallback: a missing auth flow causes startup validation to fail.
+
+Configure flow defaults in either of these ways:
+
+- **Declarative** - create `config/resources/server_configs/flow.yaml`, then restart:
+  ```yaml
+  name: flow
+  value:
+    authFlow:
+      defaultHandle: default-flow
+      expirySeconds: 3600
+    registrationFlow:
+      expirySeconds: 3600
+    recoveryFlow:
+      expirySeconds: 1800
+    signOutFlow:
+      expirySeconds: 1800
+  ```
+- **Runtime** - send the new value to `PUT /server-config/flow`; it is applied immediately. The request replaces the entire writable `flow` section. A key you leave out loses its default handle, and its expiry falls back to the built-in value. Read the current section with `GET /server-config/flow`, change the keys you need in its `writable` object, and send that object back. This example changes only `agentOnboardingFlow.defaultHandle`. Set `CA_CERT` to the certificate that curl should trust for the server. A local setup uses its self-signed `<THUNDERID_HOME>/config/certs/server.cert`.
+  ```bash
+  curl -s --cacert "$CA_CERT" -H "Authorization: Bearer $TOKEN" https://localhost:8090/server-config/flow \
+    | jq '.writable | .agentOnboardingFlow.defaultHandle = "<your-flow-handle>"' \
+    | curl -s --cacert "$CA_CERT" -X PUT https://localhost:8090/server-config/flow \
+        -H "Authorization: Bearer $TOKEN" \
+        -H "Content-Type: application/json" \
+        -d @-
+  ```
+
+Where a value takes effect depends on `server_config.store` in `deployment.yaml`:
+
+| Store mode | Behavior |
+|---|---|
+| `composite` (default) | Bootstrap stores the shipped defaults in the writable section. A writable value takes precedence over the same key in `flow.yaml`, so a file value takes effect only for keys the writable section leaves empty. To change a default that bootstrap already set, such as `agentOnboardingFlow.defaultHandle`, use the runtime request. |
+| `mutable` | The server reads only the writable section and ignores `flow.yaml`. Use the runtime request. |
+| `declarative` | The section is read-only, so `PUT /server-config/flow` is rejected. Set the values in `flow.yaml` and restart. |
+
+The `merged` object in the `GET /server-config/flow` response shows the value in effect.
+
+:::note
+Set `defaultHandle` only for flow types that have a corresponding flow in your deployment. The handle is validated when the configuration is written. An unknown handle or a handle belonging to a different flow type is rejected with `SCF-1003`. For optional types (registration, recovery, user-onboarding, sign-out), omit `defaultHandle` to leave the server-level default empty.
+:::
+
+If the agent onboarding default is absent, or its flow cannot be found, the Console cannot start agent creation. Restore a valid Administration flow handle in this section.
+
+## Notification Defaults
+
+Names the email provider for server-sent email that no flow node sends, such as the automatic account-lock notice. Flow email nodes still select their own provider. The setting is stored in the server-config `notification` section, not in `deployment.yaml`, and is separate from the `notification.otp` settings in [Notification Configuration](#notification-configuration).
+
+| Field | Description |
+|-------|-------------|
+| `defaultEmailSenderId` | The ID of an email provider (an email notification sender). It is resolved each time an email is sent, so an unknown sender, or one that does not send email, fails the delivery rather than the update. An empty value clears it. |
+
+The section has no other field. A runtime update with an unknown field is rejected with `SCF-1003`, and a declarative document with one stops the server at startup.
+
+<ProductName /> ships no default sender. Until one is set, server-sent email is not delivered and the server logs a warning, but the action that triggered it, such as a lock, is unaffected. The value is read each time an email is sent, so a runtime update applies without a restart; a declarative change applies after a restart. To create a provider and find its ID, see [Configure an Email Provider](../../guides/notifications/email-providers).
+
+Set it in either of these ways:
+
+- **Declarative** - create `config/resources/server_configs/notification.yaml`, then restart:
+  ```yaml
+  name: notification
+  value:
+    defaultEmailSenderId: "<email-sender-id>"
+  ```
+- **Runtime** - send the new value to `PUT /server-config/notification`; it is applied immediately:
+  ```http
+  PUT /server-config/notification
+  Authorization: Bearer <admin-access-token>
+  Content-Type: application/json
+
+  { "defaultEmailSenderId": "<email-sender-id>" }
+  ```
+
+:::note
+A declarative sender takes precedence and locks the setting: while `notification.yaml` names a sender, runtime `PUT /server-config/notification` requests are rejected with `SCF-1007`. Remove the declarative value to manage the sender at runtime.
+:::
+
+## Deploy Pipeline and Auto Apply
+
+A control plane deploys a version to the gateways it administers. The pipeline orders them: a deploy enters at the first gateway, and each later gateway is reached by promoting from the one before it. Set it in `deployment.yaml` with `gateway.pipeline`, one entry for each stage:
+
+| Field | Description |
+|-------|-------------|
+| `gateway` | The name a gateway is registered under. |
+| `name` | What the stage is called, for example `Development`. The gateway's name when omitted. |
+| `admin_console_url` | Where the gateway's own console is reached, to manage its users and sessions. `/console` under the gateway's base URL when omitted. |
+
+```yaml
+gateway:
+  pipeline:
+    - gateway: dev-gateway
+      name: Development
+    - gateway: prod-gateway
+      name: Production
+      admin_console_url: "https://console.prod.example.com"
+```
+
+Without `gateway.pipeline`, the default gateway is the only stage. `GET /gateways/pipeline` returns the stages. An entry is left out of them when nothing can be deployed to it for certain: its gateway is not registered, as right after startup before gateways are registered through the API, or two gateways have that name, as a gateway declared in a file and one registered through the API can.
+
+The first stage is where auto apply deploys and where a control plane writes the values its references name. While the first entry's gateway is left out, both wait rather than going to the next stage.
+
+The Console gives each stage's gateway a page of its own, at `/deploy/gateways/{id}`, and at `/projects/{projectId}/deploy/gateways/{id}` within a project. To place these pages elsewhere, set `deploy.gateway_path` in the Console's runtime configuration (`apps/console/config.js`):
+
+```javascript
+window.__IAM_RUNTIME_CONFIG__ = {
+  // ...
+  deploy: {
+    gateway_path: 'environments',
+  },
+};
+```
+
+With this value, a gateway's page is at `/environments/{id}`. The explorer and values pages of a gateway stay under `/deploy/gateways/{id}`.
+
+### Auto Apply
+
+Auto apply makes each change captured on the control plane deploy to the first gateway. `gateway.auto_apply` sets it for the deployment, and the server-config `gateway` section turns it on or off without a restart:
+
+| Field | Description |
+|-------|-------------|
+| `autoApply` | Whether a captured change deploys to the first gateway. Unset, `gateway.auto_apply` decides, as it does when the section cannot be read. |
+
+The section stays on the control plane: it sets how this control plane deploys, so it is not exported, captured into a version or imported. Set it in either of these ways:
+
+- **Declarative** - create `config/resources/server_configs/gateway.yaml`, then restart:
+  ```yaml
+  name: gateway
+  value:
+    autoApply: true
+  ```
+- **Runtime** - send the new value to `PUT /server-config/gateway`:
+  ```http
+  PUT /server-config/gateway
+  Authorization: Bearer <admin-access-token>
+  Content-Type: application/json
+
+  { "autoApply": true }
+  ```
+
+An auto apply is refused like any other apply, for example when the gateway lacks a value the version refers to; the control plane logs it and the next change tries again.
+
+The section is read on every capture. The node that takes the update applies it at once. With the default in-memory [cache](#cache-configuration), another node sees it once its cached copy of the section expires.
+
+:::note
+A declarative value takes precedence and locks the setting: while `gateway.yaml` sets `autoApply`, runtime `PUT /server-config/gateway` requests are rejected with `SCF-1007`. Remove the declarative value to manage it at runtime.
+:::
+
+## Account Access
+
+Controls the automatic account lock for users and agents, the lock email, and whether the last successful sign-in time is recorded. The policy is stored in the server-config `accountAccess` section. Only the `user` and `agent` categories can be configured; applications are never locked automatically, and an `application` block is rejected. For how locks work and how to set the policy in the Console, see [Configure Account Lockout](../../guides/account-protection/configure-account-lockout). Suspension is not configured here; see [Suspend and Restore Accounts](../../guides/account-protection/suspend-and-restore-accounts).
+
+With observability enabled, every lock that forms, and every suspend, unsuspend, and unlock, is published as an event. See [Event Categories](#event-categories).
+
+### Settings
+
+Each category (`user`, `agent`) accepts these fields. All are optional, so a layer states only what it changes.
+
+| Field | Description |
+|-------|-------------|
+| `lockGranularity` | `authentication_method` (default) locks only the sign-in method that failed. `account` counts every lockable failure together and locks every sign-in method. |
+| `recordLastLogin` | When `true`, the time access was last granted is recorded as `lastLoginAt` and returned on user and agent reads. For an agent, a `client_credentials` token also records it. Defaults to `false`. |
+| `lastLoginResolutionSeconds` | Skips the write when the stored value is newer than this many seconds. `0` writes every time. Defaults to `3600`. |
+| `default` | The policy for every sign-in method in the category (see below). |
+| `notifications.onLock.email.enabled` | Whether the lock email is sent. Only the `user` category sends it. See [Lock Email](#lock-email). |
+| `notifications.onLock.email.templates` | The lock email's templates. Set only through the section, not `default.json` or `deployment.yaml`. See [Lock Email](#lock-email). |
+
+A policy has these fields:
+
+| Field | Description |
+|-------|-------------|
+| `enabled` | Turns automatic locking and enforcement of failure-based locks on or off. Disabling it keeps stored lock history and does not release suspensions or post-suspension user locks. An omitted value is inherited; a merged policy without an explicit value is enabled when it sets another policy field. An enabled policy requires `threshold`, `failureWindowSeconds`, and `lockDurationsSeconds`. |
+| `threshold` | Failed attempts that form a lock. Must be at least `1` while the policy is enabled. |
+| `failureWindowSeconds` | A failure more than this long after the previous one restarts the count. `0` never restarts it on time. Required while the policy is enabled. |
+| `lockDurationsSeconds` | The lock duration for each consecutive lock, in seconds. The last value repeats. `0` locks until an administrator unlocks or the user completes account recovery. Must have at least one entry while the policy is enabled. |
+| `lockDecaySeconds` | How long after a lock ends the consecutive lock count resets. `0` never resets it. |
+| `maxConsecutiveFailures` | Consecutive failed attempts after which the lock does not expire. Only a successful sign-in with that method (any method with `account` granularity), a completed recovery, or an unlock resets the count. `0` sets no limit; otherwise it must be at least `threshold`. |
+
+Every seconds value must be a whole number from `0` to `9223372036`.
+
+### Product Defaults
+
+The defaults ship as the `account_access` block of `default.json`, with the keys in snake_case (`lock_granularity`, `lock_durations_seconds`, and so on):
+
+| Category | Threshold | Failure window | Lock durations | Decay | Consecutive failures |
+|----------|-----------|----------------|----------------|-------|----------------------|
+| `user` | `5` | `3600` s | `300`, `900`, `1800`, `3600` s | `86400` s | `50` |
+| `agent` | `5` | `900` s | `60`, `300`, `900` s | `3600` s | `50` |
+
+Both categories default to `authentication_method` granularity, `record_last_login: false`, and `last_login_resolution_seconds: 3600`. The user category sends the lock email by default (`notifications.on_lock.email.enabled: true`). The lock email templates are not part of this block: the bootstrap stores them in the section's runtime value (see [Lock Email](#lock-email)).
+
+Override the block in `deployment.yaml`, which is the base of the section:
+
+```yaml
+account_access:
+  user:
+    default:
+      threshold: 3
+      lock_durations_seconds: [600, 3600]
+```
+
+### Layers and Locking
+
+The effective policy is built from layers. The section is read each time it is needed, so a runtime update applies without a restart; a change to the base or to a declarative file applies after a restart:
+
+1. The base: the `account_access` block from `default.json` and `deployment.yaml`.
+2. A declarative document, when one exists, is laid over the base field by field. It locks the section: runtime writes are rejected with `SCF-1007` until the declarative value is removed.
+3. Otherwise the runtime value is laid over the base field by field.
+
+Within a category, a non-empty `lockDurationsSeconds` replaces the lower one. If the section cannot be read, the base applies.
+
+The node that receives a runtime update applies it immediately. With the default in-memory cache, other nodes keep their cached copy of the section until it expires, after 30 seconds unless `cache.properties` sets a `ttl` for `ServerConfigByNameCache`. To apply updates on every node at once, use the Redis cache. See [Cache Configuration](#cache-configuration).
+
+### Configure the Policy
+
+Set the section in any of these ways:
+
+- **Declarative** - create `config/resources/server_configs/accountAccess.yaml`, then restart. The section uses camelCase keys:
+  ```yaml
+  name: accountAccess
+  value:
+    user:
+      lockGranularity: authentication_method
+      default:
+        threshold: 3
+        failureWindowSeconds: 1800
+        lockDurationsSeconds: [600, 3600]
+      notifications:
+        onLock:
+          email:
+            enabled: true
+            templates:
+              temporary: authentication-method-locked
+              permanent: authentication-method-locked-permanent
+              account:
+                temporary: account-locked
+                permanent: account-locked-permanent
+  ```
+- **Runtime** - send the new value to `PUT /server-config/accountAccess`. It is applied immediately:
+  ```http
+  PUT /server-config/accountAccess
+  Authorization: Bearer <admin-access-token>
+  Content-Type: application/json
+
+  {
+    "user": {
+      "default": {
+        "threshold": 3,
+        "failureWindowSeconds": 1800,
+        "lockDurationsSeconds": [600, 3600]
+      },
+      "notifications": {
+        "onLock": {
+          "email": {
+            "templates": {
+              "temporary": "authentication-method-locked",
+              "permanent": "authentication-method-locked-permanent",
+              "account": {
+                "temporary": "account-locked",
+                "permanent": "account-locked-permanent"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  ```
+A `PUT` replaces the entire runtime layer, so include every runtime value to retain, including lock email templates and sign-in recording settings. Read `GET /server-config/accountAccess` first: `writable` contains the stored runtime layer, and `merged` contains the effective configuration. To clear runtime overrides, send `{}`. The base then applies, with no lock email templates, so no lock email is sent.
+
+:::note
+In a Helm deployment, set the base with the `configuration.accountAccess` chart value, in camelCase. The chart's `values.yaml` carries the product defaults, so override only the keys you need. The API, the Console, and a declarative `server_configs/accountAccess.yaml` mounted with `declarativeResources` (see [Helm Deployment](#helm-deployment)) work as in any other deployment.
+:::
+
+### Validation
+
+An invalid value is rejected with HTTP 400 and `SCF-1003` ("Invalid server configuration value"), and nothing is changed. The section rejects:
+
+- Unknown fields, including a misspelled key, an `application` block, and a lock email recipient setting.
+- A `lockGranularity` other than `authentication_method` or `account`.
+- A lock email template that is not a valid handle, and a `templates.methods` key other than `credential` or `otp`.
+- A negative `threshold` or seconds value, and a seconds value above the maximum.
+- A negative `maxConsecutiveFailures`, or one above `0` and below the policy's `threshold`.
+- An enabled policy, after it is laid over the base, that cannot form a lock: it needs a `threshold` of at least `1`, a `failureWindowSeconds`, and a non-empty `lockDurationsSeconds`. Set `enabled: false` to switch the policy off.
+
+A write while a declarative `accountAccess` document exists is refused with HTTP 403 and `SCF-1007`, since the document locks the section.
+
+The same rules check the base on its own at startup. An enabled policy in the `account_access` block of `default.json` and `deployment.yaml` must have its `threshold`, `failure_window_seconds`, and `lock_durations_seconds` without any later layer. An invalid base stops the server from starting.
+
+### Lock Email
+
+The lock email's templates are set in `notifications.onLock.email.templates` of the `user` category. For when the email is sent and which default template each lock uses, see [Email Users When a Lock Forms](../../guides/account-protection/configure-account-lockout#email-users-when-a-lock-forms).
+
+| Field | Template for |
+|-------|--------------|
+| `temporary`, `permanent` | A lock on one sign-in method |
+| `account.temporary`, `account.permanent` | A lock on all sign-in methods |
+| `methods.credential`, `methods.otp` | A lock on that one sign-in method, each with its own `temporary` and `permanent` |
+
+A field you leave out falls back to `temporary` or `permanent`, so a set of templates without `account` sends the one-method email for a lock on all sign-in methods. For example, to keep the default templates and give one-time password locks their own wording:
+
+```json
+{
+  "templates": {
+    "temporary": "authentication-method-locked",
+    "permanent": "authentication-method-locked-permanent",
+    "account": {
+      "temporary": "account-locked",
+      "permanent": "account-locked-permanent"
+    },
+    "methods": {
+      "otp": {"temporary": "otp-locked", "permanent": "otp-locked-permanent"}
+    }
+  }
+}
+```
+
+With this setting, a lock on one-time passwords sends `otp-locked` or `otp-locked-permanent`, a lock on passwords sends `authentication-method-locked` or `authentication-method-locked-permanent`, and a lock on all sign-in methods sends `account-locked` or `account-locked-permanent`. The fragment belongs under `user.notifications.onLock.email`. Create the `otp-locked` templates first.
+
+:::warning
+The default templates live in the section's stored value, not in `default.json` or `deployment.yaml`. A declarative `accountAccess` document or a `PUT` that does not name the templates removes them, and no lock email is sent.
+:::
+
+### Identity Governance Provider
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `identity_governance_provider.type` | `default` | The identity governance provider that the flow engine and OAuth use. Set to `disabled` to turn off its checks and the lifecycle flows. |
+
+With `disabled`:
+
+- The suspend, unsuspend, and unlock flows fail.
+- A recovery flow still completes, but it releases no lock.
+- Sign-in through the default authentication provider and the Direct API still counts failures and enforces locks and suspensions.
+- Only the Direct API authentication endpoints record `lastLoginAt`. Sign-ins through flows and `client_credentials` tokens do not, so leave `recordLastLogin` off for both categories.
+
+:::warning
+When you set the provider to `disabled`, also set `account_access.<category>.default.enabled: false` in `deployment.yaml` for both `user` and `agent`, and keep it off in the `accountAccess` section. Otherwise locks still form, and only their duration can end them.
+:::
+
+A suspension placed before the switch still refuses sign-in, and it cannot be lifted while the provider is disabled, because the unsuspend flow fails. A user unsuspended before the switch also stays locked on every sign-in method, even with automatic locking off, because neither the unlock flow nor recovery can release that lock. Unsuspend and unlock these accounts before you disable the provider.
+
+## Passkey Configuration
+
+WebAuthn/Passkey settings (typically defined in `deployment.yaml`).
+
+| Setting | Description |
+|---------|-------------|
+| `passkey.allowed_origins` | Array of allowed origins for passkey operations |
+
+**Example:**
+```yaml
+passkey:
+  allowed_origins:
+    - "https://localhost:8090"
+```
+
+## Direct API Configuration
+
+Controls the [Direct API](../../key-concepts/authentication/integration-models#direct-api) authentication endpoints.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `direct_api.enabled` | `true` | If `false`, <ProductName /> does not register the Direct API authentication endpoints (`/auth/**` and `/register/passkey/**`), and requests to them return `404`. AuthZEN access endpoints (`/access/**`) are not affected |
+
+**Example:**
+```yaml
+direct_api:
+  enabled: false
+```
+
+## Security Configuration
+
+Controls server-wide security behavior that is not specific to any single authenticator. Maps to `SecurityConfig` in the backend, nested under `server.security`.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `server.security.jwks_cache_ttl` | `300` | JWKS cache TTL in seconds. Applies to every JWKS consumer in the server (trusted issuer validation, federated OIDC authenticators such as Google, and so on). Fetched signing keys are reused from the in-process cache for this duration before being re-fetched. Plan external-server key rotations with at least this much overlap. Set to `0` to disable caching |
+| `server.security.system_permission_prefix` | `""` (empty) | Prefix for system permission strings used in API authorization. When empty, permissions use their base names (for example, `system`). When set, the prefix is prepended to every system permission (for example, `mgmt:system`). If you set a prefix, update the Console scopes to match. Changes require a server restart |
+| `server.security.direct_auth_secret` | `""` (empty) | Secret that gates the Direct API authentication endpoints (`/auth/**` and `/register/passkey/**`) and protected AuthZEN access endpoints (`/access/**`). AuthZEN discovery (`/.well-known/authzen-configuration`) remains public. The protected endpoints are **secure by default**. While this is empty they are blocked with `401`. When set, callers must send the value in the `Direct-Auth-Secret` header; a missing or incorrect value is rejected with `401`. See [Integration Models](../../key-concepts/authentication/integration-models#direct-api) |
+| `server.security.rest.audience` | `""` (unset) | Audience ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707) resource indicator) a self-issued token must carry to be accepted by the REST API gate, normally the identifier of the resource server your management tokens are bound to. While unset the audience is **not** checked and REST authorizes by scope alone, so this is opt-in. When set, it must be an absolute URI without a fragment; an explicitly empty value fails startup rather than silently disabling the check |
+| `server.security.mcp.audience` | `""` (derived) | The MCP resource identifier: both the audience an MCP token must carry, whether this server or the trusted issuer issued it, and the `resource` value published in the [RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728) protected resource metadata. A token issued for any other audience is not accepted on `/mcp`. The REST API checks its own audiences, `server.security.rest.audience` above and [`trusted_issuer.audience`](#trusted-issuer-configuration). Unlike the REST audience this check is **mandatory** and cannot be disabled. Leaving it unset derives `<server public URL>/mcp` rather than turning it off. Set it only when your registered resource server uses a different identifier; it must then match that identifier, or MCP clients following the published metadata will be rejected |
+| `server.security.management_api_key_hash` | `""` (empty) | SHA-256 hex digest of the management API key that authenticates calls to this deployment's import API (`/import`, `/import/**`) and variable store (`/variables`, `/variables/**`, `/secrets`, `/secrets/**`), so a deployment pipeline can push configuration without first obtaining OAuth client credentials. The key is presented in its own header, `API-Key: <key>`, never in `Authorization`. **This setting holds the digest, not the key**: the deployment only needs to recognize the key, so a leaked configuration file yields nothing a caller can present. Generate the pair with any SHA-256 tool, for example `printf '%s' "$KEY" | sha256sum`. A caller authenticates as a principal holding the **root system permission**, and is trusted **only on those paths**; every other API stays behind OAuth. On those paths, a request that carries an `API-Key` header is authenticated by the key alone: a value that does not match is refused with `401` and is not passed to the OAuth check. A request without the header goes to the normal OAuth check, so OAuth tokens keep working on the import paths. With the key set, the variable store and the managed import answer only the key: an OAuth token is refused there, whatever its permissions, so an administrator cannot change the values a control plane pushes. Empty **disables it**, which is the default. Because it is a single long-lived key it cannot be scoped per caller or revoked without a restart, so treat it as a deployment credential, give it to as few callers as possible, and prefer an OAuth client wherever one can be obtained |
+| `server.security.token_revocation.enabled` | `true` | If `true`, revoked tokens are rejected on requests to protected APIs. See [Token Revocation](../../guides/protocols/oauth-oidc/token-revocation) |
+| `server.security.token_revocation.source` | `db` | Where the revocation snapshot is read from. `db` is the only supported value; any other value fails startup validation |
+| `server.security.token_revocation.sync_interval_seconds` | `60` | How often the in-memory revocation snapshot refreshes, in seconds. This sets the normal propagation delay before a revoked token stops being accepted on protected API requests. Token introspection is unaffected and always reads current state |
+
+:::tip
+If you set a custom `system_permission_prefix`, update the Console scopes to match the new permission strings and restart the server.
+:::
+
+## Trusted Issuer Configuration
+
+Maps to `TrustedIssuerConfig` in the backend, nested under `server.security.trusted_issuer`. Setting `server.security.trusted_issuer.issuer` activates the feature: <ProductName /> trusts access tokens issued by an external authorization server and validates them against the external server's JWKS endpoint. When `issuer` is set, `jwks_url` and `audience` are required and <ProductName /> fails to start if either is missing. This is used for federated authentication scenarios where a central <ProductName /> instance issues tokens that tenant instances accept.
+
+Enabling a trusted issuer is additive and non-breaking. <ProductName /> still accepts the tokens it issues itself, routed by the token's `iss` claim. Existing `client_credentials`, system, and console callers keep working without configuration changes. See [Self-Issued Tokens](../../guides/trusted-issuer#self-issued-tokens) in the Trusted Issuer guide.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `server.security.trusted_issuer.issuer` | `""` | Expected value of the token's `iss` claim. Must match the external authorization server's issuer URL exactly |
+| `server.security.trusted_issuer.jwks_url` | `""` | URL of the external authorization server's JWKS endpoint used to fetch signing keys. Must use HTTPS (HTTP allowed only for `localhost`) |
+| `server.security.trusted_issuer.audience` | `""` | Expected value of the token's `aud` claim. This should be this server's own identifier (typically its public URL) |
+| `server.security.trusted_issuer.user_id_claim` | `sub` | The claim a caller's id is read from where a control plane records who acted, such as who captured a configuration version or applied one to a gateway (`createdBy`, `appliedBy`) |
+| `server.security.trusted_issuer.user_lookup.url` | `""` | The issuer's endpoint for one user, with `{id}` where the user's id goes, such as `https://cloud.example.com/users/{id}`. When set, who captured a version or applied one (`createdBy`, `appliedBy`) is given out with id and name, the name read from this endpoint when the record is read and never stored. Unset, those fields are left out; the ids are still recorded, so setting it later names the history |
+| `server.security.trusted_issuer.user_lookup.token_url` | `""` | The issuer's token endpoint, asked for a client credentials token for the lookups. Required when `url` is set |
+| `server.security.trusted_issuer.user_lookup.client_id` | `""` | The machine-to-machine application registered at the issuer for the lookups. Required when `url` is set |
+| `server.security.trusted_issuer.user_lookup.client_secret` | `""` | That application's secret. Required when `url` is set |
+| `server.security.trusted_issuer.user_lookup.scopes` | `[]` | The scopes the token is asked for, as the user endpoint requires |
+| `server.security.trusted_issuer.user_lookup.name_attribute` | `username` | The attribute of the user the name is read from |
+| `server.security.trusted_issuer.user_lookup.cache_ttl` | `300` | How long a name once read is kept, in seconds. The token is kept until shortly before it expires |
+| `server.security.trusted_issuer.required_claims` | `[]` | List of claims that every accepted token must contain. Each entry has a `claim` name and an expected `value`. If any required claim is missing or does not match, the token is rejected |
+
+**Example:**
+```yaml
+server:
+  security:
+    trusted_issuer:
+      issuer: "https://cloud.example.com"
+      jwks_url: "https://cloud.example.com/oauth2/jwks"
+      audience: "https://tenant.example.com"
+      required_claims:
+        - claim: "ouId"
+          value: "tenant-123"
+      user_lookup:
+        url: "https://cloud.example.com/users/{id}"
+        token_url: "https://cloud.example.com/oauth2/token"
+        client_id: "control-plane-lookup"
+        client_secret: "<the application's secret>"
+        scopes: ["internal_user_mgt_view"]
+```
+
+:::note
+The frontend must include a matching `resource` parameter in the authorization request so the external authorization server sets the token's `aud` claim to this server's identifier. See the [Trusted Issuer](../../guides/trusted-issuer) guide for the end-to-end setup.
+:::

@@ -1,7 +1,7 @@
 # Build a B2B React Application with {{productName}} Organizations
 
 ## Context
-I have a React application for a business-to-business (B2B) product, and I want to integrate {{productName}} organizations using the ThunderID React SDK with {{productName}}-hosted login pages. Each customer company signs up as an organization.
+I have a React application for a business-to-business (B2B) product, and I want to integrate {{productName}} organizations using the Choreo Identity and Access Manager React SDK with {{productName}}-hosted login pages. Each customer company signs up as an organization.
 
 ## Requirements
 - Use @thunderid/react 1.22.1 or later with {{productName}}-hosted sign-in pages
@@ -41,4 +41,4 @@ I have a React application for a business-to-business (B2B) product, and I want 
 7. Replace `src/App.jsx`: <SignedOut> shows <SignInButton>, and <SignedIn> shows the switcher, the company view and <SignOutButton>
 8. Run `npm run dev` and open http://localhost:5173. To try it, choose Sign in, then Register your company
 
-Please provide complete, working code for a B2B React application with {{productName}} organizations, using the ThunderID React SDK.
+Please provide complete, working code for a B2B React application with {{productName}} organizations, using the Choreo Identity and Access Manager React SDK.

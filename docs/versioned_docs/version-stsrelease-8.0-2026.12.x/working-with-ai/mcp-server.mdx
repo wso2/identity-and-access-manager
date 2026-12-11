@@ -1,0 +1,445 @@
+---
+title: MCP Server
+docType: guide
+description: Connect Claude Code and Codex to the {{ProductName}} MCP server using OAuth sign-in. Test and debug connections with MCP Inspector.
+sidebar_position: 3
+persona: iam
+hide_table_of_contents: false
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# <ProductName /> MCP Server
+
+Connect your AI coding assistant to the <ProductName /> Model Context Protocol (MCP) server to manage applications and authentication flows, inspect themes, and generate React integration code.
+
+## Overview
+
+The MCP server is available through the `/mcp` endpoint of your <ProductName /> instance (default: `https://localhost:8090/mcp`). MCP clients discover the available tools automatically through the protocol.
+
+### Protocol Version Support
+
+<ProductName /> supports MCP protocol versions `2024-11-05` through `2026-07-28`, including the stateless core introduced in `2026-07-28`. Existing MCP clients continue to work without changes; <ProductName /> negotiates the protocol version per request. See the [MCP specification](https://modelcontextprotocol.io/specification/2026-07-28) for what changes between versions.
+
+For requests that use `2026-07-28`, closing the connection before the response arrives cancels the request, and <ProductName /> stops the tool call as soon as it can. Changes the tool already saved, such as an application it created, stay in place. Requests that use earlier protocol versions are not affected.
+
+### Authentication
+
+The endpoint follows the [MCP Authorization Specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization). The MCP server publishes protected resource metadata at `/.well-known/oauth-protected-resource`, advertising <ProductName /> as the OAuth authorization server. If a [trusted issuer](../../guides/trusted-issuer) is configured, the metadata advertises that issuer instead. Either way, a token is accepted only when it was issued for the MCP server's resource identifier, which the metadata publishes as `resource`; a token issued for any other audience, such as the REST API's, is refused. Spec-compliant MCP clients discover this automatically and run an OAuth authorization code + PKCE flow: you sign in through the browser, and the client obtains and refreshes tokens on its own. There is no manual token handling.
+
+Access requires a token that carries at least one system permission, and each tool call also requires the permission that tool is mapped to. See [System Permissions](../../guides/users/manage-roles#system-permissions) for the permissions. A token carries only the permissions that the client requests and that the signed-in user's roles grant. The steps on this page request the `system` scope, which suits an administrator whose role grants `system`. A user whose role grants narrower permissions, such as `system:user:view`, requests those permissions as scopes instead.
+
+To protect against DNS rebinding, the endpoint also checks the `Origin` header that browsers send. It accepts a request only from the origin of the <ProductName /> server URL (`server.public_url` when set) or from an origin allowed in the CORS configuration. It rejects any other origin with `403 Forbidden` before checking the token. Requests without an `Origin` header are not affected.
+
+## Prerequisites
+
+- <ProductName /> server running (default: `https://localhost:8090`)
+- Access to the <ProductName /> Console with an administrator account
+- Your selected agent client installed: Claude Code or [Codex CLI](https://developers.openai.com/codex/cli/)
+
+## Setup
+
+Select your agent client below to connect it to a local <ProductName /> instance. After connecting, ask the agent to list your applications or integrate authentication into your project.
+
+<Tabs>
+<TabItem value="claude-code" label="Claude Code" default>
+
+For this local setup, Claude Code uses Dynamic Client Registration to register its own OAuth client. You do not need to create an application in the Console.
+
+<Stepper stepNode="h3" as="h3">
+
+### Enable Dynamic Client Registration
+
+Claude Code also supports a pre-registered OAuth client through `--client-id`. To enable Dynamic Client Registration for this walkthrough, add the following to `deployment.yaml` in your <ProductName /> distribution:
+
+```yaml
+oauth:
+  dcr:
+    insecure: true
+```
+
+:::warning
+This setting is for local development only. It lets any client register with <ProductName /> without authentication. Do not enable it in production.
+:::
+
+Restart <ProductName /> after saving the file.
+
+### Trust the Certificate for Claude Code
+
+Claude Code runs on Node.js. Point it at the <ProductName /> self-signed certificate so TLS connections to `https://localhost:8090` are trusted, without adding anything to your system trust store:
+
+```bash
+export NODE_EXTRA_CA_CERTS=<THUNDERID_HOME>/config/certs/server.cert
+```
+
+`<THUNDERID_HOME>` is the directory of your <ProductName /> distribution. The certificate generated during setup includes subject alternative names for `localhost` and `127.0.0.1`, so modern TLS clients accept it once it is trusted. Run the export in the same terminal session you launch `claude` from.
+
+### Add the MCP Server to Claude Code
+
+```bash
+claude mcp add --transport http thunderid-mcp https://localhost:8090/mcp
+```
+
+Verify it was added:
+
+```bash
+claude mcp list
+```
+
+You should see `thunderid-mcp` in the list.
+
+### Authenticate with <ProductName />
+
+1. Start Claude Code from the same terminal where you exported `NODE_EXTRA_CA_CERTS`:
+   ```bash
+   claude
+   ```
+2. Run `/mcp` inside the Claude Code prompt.
+3. Select `thunderid-mcp` and choose the authenticate option.
+4. A browser tab opens with the <ProductName /> sign-in page. Sign in with your administrator account.
+5. Review and approve the requested permissions on the consent screen.
+
+Claude Code obtains and refreshes tokens automatically from here on. It discovers the required `system` scope from the server's metadata, so there is nothing else to configure.
+
+### Verify Claude Code Access
+
+Ask Claude Code to use a tool, for example:
+
+> "List the applications registered in <ProductName />"
+
+Claude Code calls the matching tool and returns the list of registered applications. To remove the server later, run `claude mcp remove "thunderid-mcp" -s local`.
+
+</Stepper>
+
+</TabItem>
+<TabItem value="codex" label="Codex">
+
+Codex CLI connects to the MCP server over OAuth using Dynamic Client Registration. It registers its own OAuth client, so you do not need to create an application in the Console for this local setup.
+
+<Stepper stepNode="h3" as="h3">
+
+### Enable Dynamic Client Registration for Codex
+
+Add the following to `deployment.yaml` in your <ProductName /> distribution:
+
+```yaml
+oauth:
+  dcr:
+    insecure: true
+```
+
+:::warning
+Use this setting only for local development. It permits client registration without authentication. Do not enable it in production.
+:::
+
+Restart <ProductName /> after saving the file.
+
+### Trust the Certificate for Codex
+
+For a local instance with a self-signed certificate, point Codex at the certificate:
+
+```bash
+export CODEX_CA_CERTIFICATE=<THUNDERID_HOME>/config/certs/server.cert
+```
+
+Replace `<THUNDERID_HOME>` with the absolute path to your <ProductName /> distribution. Run the remaining Codex commands from this terminal so they use the same certificate.
+
+### Add the MCP Server to Codex
+
+```bash
+codex mcp add thunderid-mcp --url https://localhost:8090/mcp
+```
+
+If Codex starts OAuth sign-in during this command, complete it with your administrator account. If it does not, run the command in the next step.
+
+### Authenticate Codex with <ProductName />
+
+If the previous step completed sign-in, continue to [Verify Codex Access](#verify-codex-access). Otherwise, run:
+
+```bash
+codex mcp login thunderid-mcp --scopes system
+```
+
+Open the authorization URL printed by Codex in your browser. Sign in with your administrator account. If a consent screen appears, review the permissions before approving them.
+
+Codex prints `Successfully logged in to MCP server 'thunderid-mcp'.` after sign-in. It stores the OAuth credentials and refreshes access tokens for subsequent connections.
+
+### Verify Codex Access
+
+Check the server configuration:
+
+```bash
+codex mcp list
+```
+
+Start a new Codex session from the same terminal:
+
+```bash
+codex
+```
+
+Run `/mcp` to inspect the connected server and its tools. Ask Codex:
+
+> "Use the thunderid-mcp server to list the applications registered in <ProductName />."
+
+Codex calls `list_applications` and returns your registered applications. You can then ask it to integrate authentication into your project using the [example prompts](#what-you-can-do) below.
+
+To delete the local server configuration later, run `codex mcp remove thunderid-mcp`.
+
+</Stepper>
+
+</TabItem>
+<TabItem value="claude-desktop" label="Claude Desktop">
+
+:::note Coming soon
+A step-by-step guide for connecting Claude Desktop to the <ProductName /> MCP server is on the way. Any MCP client that supports the MCP Authorization Specification with OAuth can connect today with an application registered for that client and its redirect URI.
+:::
+
+</TabItem>
+<TabItem value="github-copilot" label="GitHub Copilot">
+
+:::note Coming soon
+A step-by-step guide for connecting GitHub Copilot to the <ProductName /> MCP server is on the way. Any MCP client that supports the MCP Authorization Specification with OAuth can connect today with an application registered for that client and its redirect URI.
+:::
+
+</TabItem>
+</Tabs>
+
+## What You Can Do
+
+After connecting, ask your agent to use the <ProductName /> MCP server for tasks such as creating an application, inspecting an authentication flow, or generating SDK integration code. The agent discovers the available tools automatically.
+
+| Toolset | Description |
+|---------|-------------|
+| `applications` | Create, configure, and manage OAuth applications with pre-built templates for SPA, Mobile, Server, and M2M |
+| `flows` | Design and modify authentication and registration flows |
+| `themes` | Browse and inspect login page themes, colors, and typography |
+| `organization_units` | List organization units |
+| `projects` | On a control plane, list, inspect, create, and update projects. See [Manage Projects](../guides/projects/manage-projects.mdx#use-the-mcp-server) |
+| `user_types` | List user types and self-registration settings |
+| `roles` | Find roles by name, by a permission they grant or by project, inspect a role and who holds it, find resource servers (the APIs and MCP servers <ProductName /> protects) and list their permissions, create roles, including in a project, and change a role's permissions and who it is assigned to. On the data plane, removing a permission or revoking a role revokes the tokens that carried the removed access, as the API does. On the control plane, which issues no tokens, the removal is written directly |
+| `users` | Find users by an attribute such as email, see a user's attributes, groups, roles and permissions, and change their attributes. On a control plane, also create a user, then give them access with the `roles` and `groups` tools |
+| `agents` | Find agents, including by project, inspect them, change how they prove who they are and act for users, and rotate their credentials. On a control plane, also onboard an agent directly, including in a project |
+| `onboarding` | On a data plane, create an agent with `onboard_agents` or a user with `onboard_users`. Each runs the configured onboarding flow step by step, as the Console does |
+| `agent_types` | List the agent type and its required, unique, and credential attributes |
+| `groups` | Find groups by name or by who belongs to them, see who is in a group, create groups, and add and remove members in one call. On the data plane, removing a member revokes the tokens that carried the access the group gave, as the API does. On the control plane, which issues no tokens, the removal is written directly |
+| `react_sdk` | Get tailored integration code for the <ProductName /> React SDK |
+| `deployments` | List gateways and configuration versions, capture a version, compare it with what a gateway runs, deploy, promote, or roll back a gateway, list, set, and remove a gateway's variables and secrets, and export and import declarative configuration |
+
+**Example prompts:**
+
+- "Create a new single-page application for my React project"
+- "Show me the current authentication flow"
+- "Which roles can issue refunds on the orders API, and does Alice hold one of them?"
+- "Is Alice in the support team? If so, move her to the billing team"
+- "Add a second factor step to the default login flow"
+- "What colors and typography does the default theme use?"
+- "Integrate authentication with <ProductName /> for this application"
+- "Capture the configuration and show me what deploying it to the staging gateway would change"
+- "Promote what staging runs to production"
+
+## Use Cases
+
+### Scaffold a React App with Login
+
+Ask the assistant to create a new React application with authentication wired up end-to-end:
+
+> "Create a new React application with authentication using <ProductName />"
+
+The assistant scaffolds a React project using Vite, installs the <ProductName /> React SDK, and wires up the auth provider with the correct `clientId` and server URL from the application registered in <ProductName />. By the end you have a running app with a working sign-in button backed by <ProductName />.
+
+To add authentication to an existing React application instead:
+
+> "Integrate authentication with <ProductName /> for this application"
+
+The assistant installs the SDK, configures the auth provider, and adds sign-in and sign-out components without scaffolding a new project.
+
+### Add Signup to a React App
+
+After integrating login, add a registration page:
+
+> "Integrate a signup page in the application and enable signup"
+
+The assistant enables self-registration on your <ProductName /> application and generates a signup page wired to the registration flow. New users can register directly from your application and appear in the <ProductName /> Console under **User Management**.
+
+### Deploy Configuration to Gateways
+
+The `deployments` tools move configuration from <ProductName /> to the gateways it administers, as the Console's **Deploy** page does. Each tool answers with the same data as the REST endpoint it names, so what an agent sees matches the [API Reference](../../apis), except that a list comes as an object holding it under `gateways` or `versions`, where the REST endpoint answers with the list itself. See [Configuration Versions](../../guides/declarative-configurations/configuration-versions) for how versions, deploys, and rollbacks work.
+
+| Tool | REST equivalent |
+|------|-----------------|
+| `list_gateways` | `GET /gateways` |
+| `get_gateway_applied_version` | `GET /gateways/{id}/applied-version` |
+| `get_gateway_configuration` | `GET /gateways/{id}/applied-configuration` |
+| `list_configuration_versions` | `GET /configuration-versions` |
+| `get_configuration_version` | `GET /configuration-versions/{version}` |
+| `capture_configuration_version` | `POST /configuration-versions` |
+| `diff_version` | `GET /gateways/{id}/diff` |
+| `deploy_version` | `POST /gateways/{id}/apply` |
+| `promote_gateway` | Deploys the version one gateway is recorded as running to another, and records the source as where each resource came from. It follows that version rather than everything the source holds: an addition or update is sent only when the source holds it deployed as the version has it, a resource the version no longer has is removed from the target even if the source still holds it, and changes the target holds back stay out |
+| `rollback_gateway` | `POST /gateways/{id}/revert` |
+| `list_gateway_variables`, `list_gateway_secrets` | `GET /gateways/{id}/variables`, `GET /gateways/{id}/secrets` |
+| `set_gateway_variable`, `set_gateway_secret` | `PUT /gateways/{id}/variables/{name}`, `PUT /gateways/{id}/secrets/{name}` |
+| `delete_gateway_variable`, `delete_gateway_secret` | `DELETE /gateways/{id}/variables/{name}`, `DELETE /gateways/{id}/secrets/{name}` |
+| `export_configuration` | `POST /export` |
+| `import_configuration` | `POST /import` |
+
+The deploy, promote, and rollback tools take `dryRun`. Ask the agent to run a dry run first: it reports what would be added, updated, and removed, and any variables or secrets the gateway is missing, without changing the gateway. A deploy that would remove more resources than the deployment's threshold is refused unless `confirmRemovals` is set. The server cannot tell whether you reviewed the removals: `confirmRemovals` is only what the client sends, and the agent is told to set it after you have seen them, so keep your MCP client asking before it runs these tools. A threshold of `0` turns the check off, and then a deploy removes resources without `confirmRemovals`. See `gateway.removal_confirmation_threshold` in [Configuration](../../deployment/configuration).
+
+A dry run compares the version with the gateway's master, what the gateway accepted resource by resource, so a resource it refused before is offered again as a change.
+
+A completed deploy's `import` lists the resources the gateway refused, such as an agent whose owner the gateway does not hold, among the changes that deploy sent. A deploy with a `selection`, or one that leaves out changes held back from an earlier deploy, sends only part of the version, so an `import` with no refusals does not mean the gateway holds the whole version: `complete` in the answer says whether it does, and `diff_version` shows what is still owed. Fix the cause of a refusal, then deploy the same version again to retry it.
+
+:::warning
+Setting a secret through an agent passes its value through the agent's conversation, and an export from a deployment that is not a control plane returns the values its placeholders refer to, secrets included. Configure your MCP client to ask before it runs these tools.
+:::
+
+## Test and Debug with MCP Inspector
+
+Use MCP Inspector to list tools, call them manually, and inspect responses when testing the <ProductName /> MCP server or diagnosing a connection problem. To use these tools through an AI agent, follow [Setup](#setup).
+
+Install Node.js and npm before running MCP Inspector.
+
+<Stepper stepNode="h3" as="h3">
+
+### Register an MCP Client
+
+In the <ProductName /> Console, register an application for MCP Inspector.
+
+1. In the Console, navigate to **Applications**. Click **Add application**.
+2. Select **MCP client**.
+3. Enter a name (for example, `MCP Inspector`).
+4. If prompted, select an organization unit.
+5. On the **Client type** step, select **On behalf of a user**. This configures the Authorization Code flow with PKCE as a public client.
+6. Under **Redirect URIs**, add `http://localhost:6274/oauth/callback`. The wizard shows this exact URI as a copyable hint for MCP Inspector.
+7. Click **Finish**.
+8. From the completion screen, copy the **Client ID**. You need it when connecting from MCP Inspector. No client secret is required because this is a public client.
+
+### Allow the MCP Inspector Origin
+
+MCP Inspector runs in the browser at `http://localhost:6274` and calls <ProductName /> cross-origin, so its origin must be allowed in the CORS configuration. The MCP endpoint rejects requests from origins that this configuration does not allow.
+
+Create or update `config/resources/server_configs/cors.yaml` in your <ProductName /> distribution, or use `PUT /server-config/cors` after startup:
+
+```yaml
+name: cors
+value:
+  allowedOrigins:
+    - "http://localhost:6274"
+```
+
+If the file already exists, append the origin to the existing `allowedOrigins` list instead of replacing it. Restart <ProductName /> after editing the file so the change takes effect.
+
+### Trust the <ProductName /> Certificate
+
+MCP Inspector's proxy runs on Node.js. Point Node.js at the <ProductName /> self-signed certificate so TLS connections to `https://localhost:8090` are trusted, without adding anything to your system trust store:
+
+```bash
+export NODE_EXTRA_CA_CERTS=<THUNDERID_HOME>/config/certs/server.cert
+```
+
+`<THUNDERID_HOME>` is the directory of your <ProductName /> distribution. The certificate generated during setup includes subject alternative names for `localhost` and `127.0.0.1`, so modern TLS clients accept it once it is trusted. Run the export in the same terminal session you launch MCP Inspector from.
+
+### Launch MCP Inspector
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+The Inspector UI opens at `http://localhost:6274`.
+
+### Connect to the MCP Server
+
+1. Set **Transport type** to **Streamable HTTP**.
+2. Set **URL** to `https://localhost:8090/mcp`.
+3. Expand the **Authentication** section and select **OAuth**.
+4. Enter the **Client ID** you copied earlier. Leave **Client secret** empty.
+5. Set **Scope** to `system`.
+6. Click **Connect**.
+7. A browser tab opens with the <ProductName /> sign-in page. Sign in with your administrator account.
+8. If a consent screen appears, review the requested permissions. Approve them to continue.
+9. You are redirected back to MCP Inspector, now connected. Tokens are obtained and refreshed automatically from here on.
+
+### Verify the Connection
+
+1. In MCP Inspector, open the **Tools** tab and click **List Tools**.
+2. Select a tool such as `list_applications`. Run it.
+3. The response lists the applications registered in <ProductName />, including the MCP Inspector application you just created.
+
+If the connection fails, see the [Troubleshooting](#troubleshooting) section below.
+
+</Stepper>
+
+## Troubleshooting
+
+### Browser shows a CORS error or the connection hangs
+
+The Inspector origin is missing from the CORS configuration.
+
+1. Re-check the `cors.yaml` step under [Allow the MCP Inspector Origin](#allow-the-mcp-inspector-origin).
+2. Restart <ProductName /> after saving the change.
+
+### MCP endpoint returns 403 with "origin not allowed"
+
+The request came from a browser origin that is neither the <ProductName /> server URL nor allowed in the CORS configuration.
+
+1. Add the client origin to `allowedOrigins`, as described under [Allow the MCP Inspector Origin](#allow-the-mcp-inspector-origin).
+2. If <ProductName /> runs behind a reverse proxy, set `server.public_url` to the external URL that browsers use.
+
+### Certificate or TLS errors
+
+Set the certificate variable for the client you are using:
+
+- Codex: `export CODEX_CA_CERTIFICATE=<THUNDERID_HOME>/config/certs/server.cert`
+- Claude Code or MCP Inspector: `export NODE_EXTRA_CA_CERTS=<THUNDERID_HOME>/config/certs/server.cert`
+
+Replace `<THUNDERID_HOME>` with your distribution path. Confirm the certificate file exists, then restart your client from the same terminal.
+
+### Codex or Claude Code cannot register an OAuth client
+
+Client registration is disabled or requires authentication.
+
+1. For the local setup above, set `oauth.dcr.insecure: true` in `deployment.yaml`.
+2. Restart <ProductName />.
+3. Confirm the [certificate variable](#certificate-or-tls-errors) is set for your client.
+
+### OAuth client registration fails with "An application with the same name already exists"
+
+A new Dynamic Client Registration request can conflict with an application created during an earlier sign-in. <ProductName /> rejects duplicate application names.
+
+1. In the <ProductName /> Console, navigate to **Applications**.
+2. Identify the application from your previous client registration, such as **Codex** or **Claude Code (thunderid-mcp)**. Delete it only if you no longer need that registration.
+3. Retry sign-in with `codex mcp login thunderid-mcp --scopes system`, or authenticate Claude Code from `/mcp`.
+
+### Redirect URI error during sign-in
+
+For MCP Inspector, the redirect URI on the application must match `http://localhost:6274/oauth/callback`. Other clients use their own redirect URIs. The Codex setup above registers its redirect URI automatically.
+
+1. Edit the application in the Console.
+2. Correct the redirect URI under **Redirect URIs** and save.
+
+### 403 or insufficient scope after connecting
+
+The token carries no system permission. Either the signed-in user's roles grant none, or the client requested scopes the user's roles do not grant. A tool call that returns an authorization error means the token lacks the permission that tool is mapped to.
+
+1. Sign in with a user whose roles grant the permissions the tools need. See [System Permissions](../../guides/users/manage-roles#system-permissions).
+2. For Codex, run `codex mcp login thunderid-mcp --scopes system` to sign in again with the required scope. For MCP Inspector, set **Scope** to `system`.
+
+### MCP server not responding
+
+Verify <ProductName /> is running and the endpoint is reachable:
+
+```bash
+curl -k https://localhost:8090/mcp
+```
+
+A `401 Unauthorized` response with a `WWW-Authenticate` header confirms the endpoint is up and secured. Any other error indicates the server is not running or the URL is incorrect.
+
+## Related Guides
+
+- [API Reference](../../apis) - Application and Flow Management REST APIs
+- [React SDK](../../sdks-and-tools/react/overview) - <ProductName /> React SDK documentation
+- [Securing MCP](../../use-cases/ai-agents/mcp-authorization/overview) - governing MCP clients and protecting MCP servers with <ProductName />
+- [Codex MCP configuration](https://developers.openai.com/codex/mcp/) - Codex client configuration and OAuth commands
+- [MCP Authorization Specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization) - MCP auth protocol details

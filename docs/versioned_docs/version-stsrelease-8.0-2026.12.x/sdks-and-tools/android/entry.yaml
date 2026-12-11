@@ -1,0 +1,1039 @@
+# SDKs & tools registry entry. Schema: docs/src/types/ecosystem.ts
+# Metadata for one entry. Its pages, when it has any, sit beside this file or
+# under another content tree; `docs:` below says where.
+id: android
+name: Android
+icon: AndroidLogo
+category: mobile
+type: sdk
+origin: official
+status: ga
+package:
+  name: io.thunderid:android
+  manager: gradle
+description: Native Kotlin SDK with hosted login and secure token storage.
+docs:
+  overview: /docs/next/sdks-and-tools/android/overview
+  quickstart: /docs/next/getting-started/connect-your-application/android
+links:
+  github: https://github.com/thunder-id/android-sdks
+  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-android
+# Offers the quickstart's released zip at the top of the page, from the samples repo releases.
+sample: quickstarts/quickstart-android
+apiReference:
+  source: manual
+
+sections:
+  - type: api
+    id: api
+    title: API reference
+    intro: Every export is fully typed. The signatures and props below come from the package's own reference documentation,
+      so what is listed here is what the installed version ships.
+    kindTones:
+      component: primary
+      function: accent
+    exports:
+    - group: Components
+      kind: component
+      name: SignIn
+      description: 'The `SignIn` composable renders a full app-native sign-in form. It drives the Flow Execution API
+        loop automatically: initiating the flow, presenting the server-defined inputs and actions on each step, and
+        completing when the user is authenticated. `SignIn` requires `ThunderIDProvider` in its ancestor composable
+        hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: applicationId
+        type: String
+        tag: required
+        description: The Application ID from your {{ProductName}} application settings. Identifies which sign-in flow
+          to execute.
+      - name: modifier
+        type: Modifier
+        tag: optional
+        description: Compose modifier applied to the form container.
+      - name: onComplete
+        type: (() -> Unit)?
+        tag: optional
+        description: Called when authentication completes successfully.
+      - name: onError
+        type: ((String) -> Unit)?
+        tag: optional
+        description: Called with an error message when a flow step fails.
+      - name: organizationUnitId
+        type: String?
+        tag: optional
+        description: Bounds the sign-in to this organization unit. The SDK sends it as `ouId` on the request that
+          starts the flow. When the flow completes, its session replaces the previous one.
+      example: |-
+        import dev.thunderid.compose.components.presentation.auth.SignIn
+
+        @Composable
+        fun AuthView(applicationId: String) {
+            SignIn(
+                applicationId = applicationId,
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
+            )
+        }
+    - group: Components
+      kind: component
+      name: SignInButton
+      description: The `SignInButton` composable renders a pre-styled button that calls an `onClick` lambda when tapped.
+        It does not initiate the sign-in flow itself. Your `onClick` handler opens the sign-in UI (e.g., showing a `SignIn`
+        form or launching the redirect URL). `SignInButton` requires `ThunderIDProvider` in its ancestor composable
+        hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: onClick
+        type: () -> Unit
+        tag: required
+        description: Called when the button is tapped.
+      - name: modifier
+        type: Modifier
+        tag: optional
+        description: Compose modifier.
+      example: |-
+        import dev.thunderid.compose.components.actions.SignInButton
+
+        @Composable
+        fun LandingView() {
+            var showSignIn by remember { mutableStateOf(false) }
+
+            SignInButton(onClick = { showSignIn = true })
+
+            if (showSignIn) {
+                SignIn(applicationId = "<your-application-id>")
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignOutButton
+      description: The `SignOutButton` composable renders a pre-styled button that calls `ThunderIDClient.signOut()`,
+        then calls `ThunderIDState.refresh()` to update the reactive auth state. It disables itself automatically while
+        the sign-out operation is in progress. `SignOutButton` requires `ThunderIDProvider` in its ancestor composable
+        hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: modifier
+        type: Modifier
+        tag: optional
+        description: Compose modifier applied to the button.
+      - name: onSignOutComplete
+        type: (() -> Unit)?
+        tag: optional
+        description: Called after sign-out completes and `ThunderIDState` has been refreshed.
+      example: |-
+        import dev.thunderid.compose.components.actions.SignOutButton
+
+        @Composable
+        fun HomeView() {
+            Column {
+                Text("You are signed in.")
+                SignOutButton()
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignUp
+      description: 'The `SignUp` composable renders a full app-native registration form. It drives the Flow Execution
+        API loop automatically: initiating the registration flow, presenting the server-defined inputs and actions on
+        each step, and completing when the user is registered and authenticated. `SignUp` requires `ThunderIDProvider`
+        in its ancestor composable hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: modifier
+        type: Modifier
+        tag: optional
+        description: Compose modifier applied to the form container.
+      - name: onComplete
+        type: (() -> Unit)?
+        tag: optional
+        description: Called when registration completes successfully.
+      - name: onError
+        type: ((String) -> Unit)?
+        tag: optional
+        description: Called with an error message when a flow step fails.
+      example: |-
+        import dev.thunderid.compose.components.presentation.auth.SignUp
+
+        @Composable
+        fun RegisterView() {
+            SignUp(modifier = Modifier.fillMaxWidth().padding(16.dp))
+        }
+    - group: Components
+      kind: component
+      name: SignedIn
+      description: The `SignedIn` composable conditionally renders its content only when the user is authenticated.
+        It reads the current sign-in state from `LocalThunderID` and displays protected UI for signed-in users, while
+        rendering optional fallback content (or nothing) when the user is not authenticated. `SignedIn` requires `ThunderIDProvider`
+        in its ancestor composable hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: fallback
+        type: (@Composable () -> Unit)?
+        tag: optional
+        description: The composable to render when the user is not authenticated. Defaults to nothing.
+      - name: content
+        type: '@Composable () -> Unit'
+        tag: required
+        description: The composable to render when the user is authenticated.
+      example: |-
+        import dev.thunderid.compose.components.guards.SignedIn
+
+        @Composable
+        fun ContentView() {
+            SignedIn {
+                Text("You are signed in.")
+            }
+        }
+    - group: Components
+      kind: component
+      name: SignedOut
+      description: The `SignedOut` composable conditionally renders its content only when the user is **not** authenticated.
+        It is the counterpart to `SignedIn`. `SignedOut` requires `ThunderIDProvider` in its ancestor composable hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: fallback
+        type: (@Composable () -> Unit)?
+        tag: optional
+        description: The composable to render when the user is authenticated. Defaults to nothing.
+      - name: content
+        type: '@Composable () -> Unit'
+        tag: required
+        description: The composable to render when the user is not authenticated.
+      example: |-
+        import dev.thunderid.compose.components.guards.SignedOut
+
+        @Composable
+        fun ContentView() {
+            SignedOut {
+                Text("Please sign in to continue.")
+            }
+        }
+    - group: Components
+      kind: component
+      name: UserProfile
+      description: The `UserProfile` composable renders an editable profile form. It loads the user's current profile
+        from `/scim2/Me` when it first composes, presents editable fields for `displayName` and `phoneNumbers`, and
+        saves changes via `ThunderIDClient.updateUserProfile`. `UserProfile` requires `ThunderIDProvider` in its ancestor
+        composable hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: modifier
+        type: Modifier
+        tag: optional
+        description: Compose modifier applied to the form container.
+      - name: onSaved
+        type: (() -> Unit)?
+        tag: optional
+        description: Called after a successful profile save.
+      - name: onError
+        type: (() -> Unit)?
+        tag: optional
+        description: Called when a load or save operation fails.
+      example: |-
+        import dev.thunderid.compose.components.presentation.user.UserProfile
+
+        @OptIn(ExperimentalMaterial3Api::class)
+        @Composable
+        fun ProfileSheet(onDismiss: () -> Unit) {
+            ModalBottomSheet(onDismissRequest = onDismiss) {
+                UserProfile(
+                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    onSaved = onDismiss
+                )
+            }
+        }
+    - group: Components
+      kind: component
+      name: ChangeCredential
+      description: 'The `ChangeCredential` composable renders a form that lets a signed-in user set a new value for
+        one of their own credentials. It collects only a new value and its confirmation, checks it against the applicable
+        rules, and posts the change via `ThunderIDClient.updateUserCredentials`. It reads the rules it needs from the
+        user type schema (`GET /users/me/meta`), fetched once and shared with any other mounted component that needs
+        it (for example `UserProfile`), so multiple components cost one request rather than one each. The default
+        label and messages are built from the credential attribute''s own `displayName` in that schema, so they always
+        match whatever an admin named it there. By default it manages the `password` credential. To manage a different
+        one, for example a PIN declared on the user type schema, set `attribute = ''pin''`; render the composable once per credential
+        to let a user manage more than one. `ChangeCredential` requires `ThunderIDProvider` in its ancestor composable
+        hierarchy. `ChangeCredential` collects only a new value and its confirmation, not the account''s existing
+        value. The self-service credential write path does not verify the current value today, so asking for one would
+        only teach the user a false sense of security.'
+      rowsLabel: Parameters
+      rows:
+      - name: modifier
+        type: Modifier
+        tag: optional
+        description: Compose modifier applied to the form container.
+      - name: attribute
+        type: String
+        tag: optional
+        description: 'The credential attribute this instance manages, any attribute the user type schema declares `credential:
+          true` for. Defaults to `"password"`.'
+      - name: onSuccess
+        type: (() -> Unit)?
+        tag: optional
+        description: Called after the credential has been changed successfully.
+      example: |-
+        import dev.thunderid.compose.components.presentation.user.ChangeCredential
+
+        @Composable
+        fun SecuritySection() {
+            Column {
+                Text("Security")
+                ChangeCredential()
+            }
+        }
+    - group: Components
+      kind: component
+      name: OrganizationUnitSwitcher
+      description: The `OrganizationUnitSwitcher` composable shows the current organization unit in a dropdown field
+        whose menu lists the organization units the signed-in user can access. Picking another one calls `ThunderIDClient.switchOrganizationUnit`,
+        then reloads the list and refreshes `ThunderIDState`. Pass `content` to replace the dropdown while keeping the
+        loading, paging, and switching. `BaseOrganizationUnitSwitcher` draws the same dropdown from data you pass,
+        with no SDK state. `OrganizationUnitSwitcher` requires `ThunderIDProvider` in its ancestor composable hierarchy.
+      rowsLabel: Parameters
+      rows:
+      - name: modifier
+        type: Modifier
+        tag: optional
+        description: Compose modifier applied to the switcher container.
+      - name: scope
+        type: OrganizationUnitScope?
+        tag: optional
+        description: Narrows the list. `OrganizationUnitScope.SIBLINGS` lists the accessible organization units that share the parent of the current organization unit. Defaults to `null`, which lists every accessible organization unit.
+      - name: limit
+        type: Int
+        tag: optional
+        description: Page size of the list. Defaults to `10`.
+      - name: switchOptions
+        type: SwitchOrganizationUnitOptions
+        tag: optional
+        description: Options passed to `switchOrganizationUnit`. Set `browser` when the application signs in through
+          redirects or a backend.
+      - name: onSelect
+        type: ((AccessibleOrganizationUnit) -> Unit)?
+        tag: optional
+        description: Takes over a pick. The switcher calls it with the organization unit instead of switching.
+      - name: onSwitched
+        type: (() -> Unit)?
+        tag: optional
+        description: Called after a switch completes and `ThunderIDState` has been refreshed.
+      - name: onSignInRequired
+        type: ((OrganizationUnitSwitchResult.SignInRequired) -> Unit)?
+        tag: optional
+        description: Called when an app-native switch needs the user, with the flow to drive.
+      - name: content
+        type: (@Composable (OrganizationUnitSwitcherState) -> Unit)?
+        tag: optional
+        description: Replaces the built-in dropdown. The state includes `organizationUnits`, `current`, `currentName`,
+          `isLoading`, `error`, paging, `switchingId`, and `onSwitch`.
+      example: |-
+        import dev.thunderid.android.api.account.OrganizationUnitScope
+        import dev.thunderid.compose.components.account.OrganizationUnitSwitcher
+        import dev.thunderid.compose.components.auth.guards.SignedIn
+
+        @Composable
+        fun Header() {
+            SignedIn {
+                OrganizationUnitSwitcher(
+                    modifier = Modifier.fillMaxWidth(),
+                    scope = OrganizationUnitScope.SIBLINGS
+                )
+            }
+        }
+    - group: Components
+      kind: component
+      name: FlowVariablesForm
+      description: 'The `FlowVariablesForm` composable lets a delegated admin override the variables a flow declares for their organization unit. It loads the variables the flow shares with the unit, the values the unit has set, and what the unit may change, shows them as a form, and saves the values that differ from their defaults. `FlowVariablesForm` requires `ThunderIDProvider` in its ancestor composable hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: flowId
+        type: 'String'
+        tag: required
+        description: 'Identifier of the flow whose variables are configured.'
+      - name: ouId
+        type: 'String'
+        tag: required
+        description: 'The organization unit the overrides belong to.'
+      - name: modifier
+        type: 'Modifier'
+        tag: optional
+        description: 'Compose modifier applied to the form.'
+      - name: onSaved
+        type: '((Map<String, Any>) -> Unit)?'
+        tag: optional
+        description: 'Called with the overrides as the server stored them.'
+      - name: onCancel
+        type: '(() -> Unit)?'
+        tag: optional
+        description: 'Called when the admin taps Cancel.'
+      - name: ouName
+        type: 'String?'
+        tag: optional
+        description: 'The name of the organization unit, used in the notice and the connection hint.'
+      - name: ownerName
+        type: 'String?'
+        tag: optional
+        description: 'The name of whoever owns the flow, shown on a variable the unit may not set.'
+      - name: readOnly
+        type: 'Boolean'
+        tag: optional
+        description: 'Shows the variables without letting them be changed. Defaults to `false`.'
+      - name: showScopeNotice
+        type: 'Boolean'
+        tag: optional
+        description: 'Shows a notice that the settings apply to the organization unit only. Defaults to `false`.'
+      - name: content
+        type: '@Composable (FlowVariablesFormState) -> Unit'
+        tag: optional
+        description: 'Renders custom UI in place of the default form.'
+      example: |-
+        import dev.thunderid.compose.components.management.FlowVariablesForm
+
+        @Composable
+        fun FlowSettings(flowId: String, ouId: String) {
+            FlowVariablesForm(
+                flowId = flowId,
+                ouId = ouId,
+                onSaved = { Log.d("Flow", "Saved") },
+            )
+        }
+    - group: Components
+      kind: component
+      name: SharedFlowList
+      description: 'The `SharedFlowList` composable lists the flows shared with an organization unit, the flows it owns, or both. Choosing a flow calls `onSelect`, so your app decides what to open, for example `FlowVariablesForm`. `SharedFlowList` requires `ThunderIDProvider` in its ancestor composable hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: ouId
+        type: 'String'
+        tag: required
+        description: 'The organization unit to list the flows of.'
+      - name: modifier
+        type: 'Modifier'
+        tag: optional
+        description: 'Compose modifier applied to the list.'
+      - name: ownership
+        type: 'SharedFlowOwnership'
+        tag: optional
+        description: 'Which flows to list: `SHARED`, `OWNED`, or `ALL`. Defaults to `SHARED`.'
+      - name: flowType
+        type: 'String?'
+        tag: optional
+        description: 'Restricts the list to one flow type, for example `AUTHENTICATION`.'
+      - name: limit
+        type: 'Int'
+        tag: optional
+        description: 'Page size. Defaults to `20`.'
+      - name: selectedFlowId
+        type: 'String?'
+        tag: optional
+        description: 'Identifier of the flow to highlight.'
+      - name: onSelect
+        type: '((ManagedFlow) -> Unit)?'
+        tag: optional
+        description: 'Called when a flow is chosen. Rows are selectable only when set.'
+      - name: content
+        type: '@Composable (AdminListState<ManagedFlow>) -> Unit'
+        tag: optional
+        description: 'Renders custom UI in place of the default list.'
+      example: |-
+        import dev.thunderid.compose.components.management.SharedFlowList
+
+        @Composable
+        fun FlowPicker(ouId: String) {
+            var selectedFlowId by remember { mutableStateOf<String?>(null) }
+            SharedFlowList(
+                ouId = ouId,
+                selectedFlowId = selectedFlowId,
+                onSelect = { selectedFlowId = it.id },
+            )
+        }
+    - group: Functions
+      kind: function
+      name: Configuration
+      description: '`ThunderIDConfig` is the configuration data class passed to `ThunderIDClient.initialize(config,
+        storage)` and to the `ThunderIDProvider` composable.'
+      rowsLabel: Parameters
+      rows:
+      - name: baseUrl
+        type: String
+        description: '**Required.** Your {{ProductName}} instance URL. Must use HTTPS (e.g., `https://localhost:8090`).'
+      - name: clientId
+        type: String?
+        description: The Client ID from your {{ProductName}} application. Required for redirect-based authentication
+          and token operations.
+      - name: scopes
+        type: List
+        description: OAuth 2.0 scopes to request. Include `"profile"` and `"email"` to receive user identity claims.
+      - name: afterSignInUrl
+        type: String?
+        description: The redirect URI to return to after sign-in. Must match an **Allowed Redirect URI** registered
+          in the console.
+      - name: afterSignOutUrl
+        type: String?
+        description: The redirect URI to return to after sign-out. Must match an **Allowed Post-Logout Redirect URI**
+          in the console.
+      - name: signInUrl
+        type: String?
+        description: Override the sign-in URL. Defaults to the {{ProductName}} hosted sign-in page.
+      - name: signUpUrl
+        type: String?
+        description: Override the sign-up URL.
+      - name: clientSecret
+        type: String?
+        description: Client secret for confidential clients. Do not include this in a shipped Android app.
+      - name: signInOptions
+        type: Map
+        description: Additional query parameters appended to the authorization URL on sign-in.
+      - name: signOutOptions
+        type: Map
+        description: Additional parameters sent with the sign-out request.
+      - name: signUpOptions
+        type: Map
+        description: Additional parameters sent with the sign-up request.
+      - name: applicationId
+        type: String?
+        description: The Application ID used for app-native (embedded) sign-in flows via the Flow Execution API.
+      - name: organizationHandle
+        type: String?
+        description: The organization handle for multi-tenant deployments.
+      - name: tokenValidation
+        type: TokenValidationConfig
+        description: Controls ID token validation behavior.
+      - name: storage
+        type: StorageAdapter?
+        description: Custom token storage backend. Defaults to `EncryptedStorageAdapter`.
+      - name: instanceId
+        type: Int?
+        description: Identifies the SDK instance when running multiple instances in one process.
+      example: |-
+        import dev.thunderid.android.ThunderIDConfig
+
+        val config = ThunderIDConfig(
+            baseUrl = "https://localhost:8090",
+            clientId = "<your-client-id>",
+            scopes = listOf("openid", "profile", "email"),
+            afterSignInUrl = "dev.thunderid.app://callback",
+            afterSignOutUrl = "dev.thunderid.app://logout",
+            applicationId = "<your-application-id>"
+        )
+    - group: Functions
+      kind: function
+      name: ThunderIDClient
+      description: '`ThunderIDClient` is the core authentication client in the `dev.thunderid:android` library. It manages
+        the full authentication lifecycle: initialization, sign-in (both app-native and redirect-based), session, token
+        management, and user profile operations. When you use the `dev.thunderid:compose` library, a `ThunderIDClient`
+        instance is created and managed automatically. You can access it via `LocalThunderID.current.client` from any
+        composable.'
+      rowsLabel: Organization Unit Methods
+      rows:
+      - name: getAccessibleOrganizationUnits(options)
+        type: AccessibleOrganizationUnits
+        description: Lists the organization units the signed-in user can access, from `GET /users/me/ous`. `options`
+          narrows the list with `scope` and pages it with `limit` and `offset`.
+      - name: getCurrentOrganizationUnit()
+        type: CurrentOrganizationUnit?
+        description: The organization unit the session was issued for, read from its `ouId`, `ouHandle`, and `ouName`
+          claims, or `null` when the session names none. For display only, never for an authorization decision.
+      - name: switchOrganizationUnit(ouId, options)
+        type: OrganizationUnitSwitchResult
+        description: Signs in again, bounded to organization unit `ouId`, through the first path that applies. It tries
+          a backend's `ouSwitch` endpoint (`POST {ouSwitch}?ouId=<id>`, default `/api/auth/switch`), then a device secret exchanged
+          at `{baseUrl}/ou/{ouId}/oauth2/token`, then a redirect sign-in through `options.browser`, then the app-native
+          `AUTHENTICATION` flow with `ouId` and the kept SSO session handles. Returns `Switched`, or `SignInRequired`
+          when the app-native flow needs the user. A failed switch keeps the session, except that a backend answering
+          `login_required` or `401` leaves the user signed out. An unknown or unusable organization unit fails with
+          `ORGANIZATION_UNIT_UNAVAILABLE`.
+      example: |-
+        import dev.thunderid.android.ThunderIDClient
+        import dev.thunderid.android.ThunderIDConfig
+
+        val client = ThunderIDClient()
+
+        client.initialize(
+            config = ThunderIDConfig(
+                baseUrl = "https://localhost:8090",
+                clientId = "<your-client-id>",
+                scopes = listOf("openid", "profile", "email"),
+                afterSignInUrl = "dev.thunderid.app://callback",
+                afterSignOutUrl = "dev.thunderid.app://logout"
+            )
+        )
+    - group: Functions
+      kind: function
+      name: ThunderIDState
+      description: '`ThunderIDState` is the reactive authentication state class provided by the `dev.thunderid:compose`
+        library. It holds the current user, loading state, and initialization status, and exposes the underlying `ThunderIDClient`
+        for direct API calls. `ThunderIDState` is provided via `LocalThunderID`, a `CompositionLocal` injected by `ThunderIDProvider`.
+        Any composable in the hierarchy can read it using `LocalThunderID.current`.'
+      example: |-
+        import androidx.activity.ComponentActivity
+        import androidx.activity.compose.setContent
+        import dev.thunderid.android.ThunderIDConfig
+        import dev.thunderid.compose.ThunderIDProvider
+
+        class MainActivity : ComponentActivity() {
+            override fun onCreate(savedInstanceState: Bundle?) {
+                super.onCreate(savedInstanceState)
+                setContent {
+                    ThunderIDProvider(
+                        config = ThunderIDConfig(
+                            baseUrl = "https://localhost:8090",
+                            clientId = "<your-client-id>",
+                            afterSignInUrl = "dev.thunderid.app://callback",
+                            afterSignOutUrl = "dev.thunderid.app://logout"
+                        )
+                    ) {
+                        AppContent()
+                    }
+                }
+            }
+        }
+
+  - type: quickstart
+    id: quickstart
+    title: Get started
+    intro: Provider, session, and a protected route, start to finish.
+    label: Connect your application
+    path: Getting started / Connect your application / Android
+    outro: The quickstart is maintained alongside the rest of the getting-started guides so it stays in step with the
+      platform. This page covers the package itself.
+  - type: guides
+    id: guides
+    title: Guides
+    intro: Task-focused walkthroughs maintained alongside the SDK.
+
+guides:
+  - id: accessing-protected-apis
+    title: Accessing Protected APIs
+    icon: key
+    description: Make authenticated API requests from an Android application using OkHttp with automatic bearer token
+      injection.
+    intro: When your app needs to call a backend API that requires authentication, use `ThunderIDClient.getAccessToken()`
+      to retrieve a valid access token and attach it as a Bearer token to your requests. The SDK automatically refreshes
+      the token if it has expired.
+    sections:
+    - type: steps
+      id: steps
+      title: Accessing Protected APIs
+      steps:
+      - title: Using HttpURLConnection
+        description: 'The following example calls a protected API endpoint using the standard Android `HttpURLConnection`:'
+        code:
+          file: ApiClient.kt
+          lang: kotlin
+          content: |2-
+
+            suspend fun fetchProtectedResource(thunder: ThunderIDState): String {
+                val token = thunder.client.getAccessToken()
+
+                return withContext(Dispatchers.IO) {
+                    val connection = URL("https://localhost:8090/api/resource").openConnection() as HttpURLConnection
+                    connection.setRequestProperty("Authorization", "Bearer $token")
+                    connection.setRequestProperty("Accept", "application/json")
+
+                    check(connection.responseCode in 200..299) {
+                        "Request failed: ${connection.responseCode}"
+                    }
+
+                    connection.inputStream.bufferedReader().readText()
+                }
+            }
+      - title: Token Refresh
+        description: '`getAccessToken()` refreshes the access token automatically when it is expired, as long as a valid
+          refresh token is available. You do not need to handle refresh manually. If the refresh token is also expired,
+          `getAccessToken()` throws `IAMException` with code `SESSION_EXPIRED`. Handle this by signing the user out:'
+        code:
+          lang: kotlin
+          content: |-
+            try {
+                val token = thunder.client.getAccessToken()
+                // use token
+            } catch (e: IAMException) {
+                if (e.code == IAMErrorCode.SESSION_EXPIRED) {
+                    runCatching { thunder.client.signOut() }
+                    thunder.refresh()
+                } else {
+                    println("Unexpected error: $e")
+                }
+            }
+      - title: Using OkHttp
+        description: 'If your project uses [OkHttp](https://square.github.io/okhttp/), create an `Interceptor` that
+          injects the access token:'
+        code:
+          file: ThunderIDInterceptor.kt
+          lang: kotlin
+          content: |2-
+
+            class ThunderIDInterceptor(private val thunder: ThunderIDState) : Interceptor {
+                override fun intercept(chain: Interceptor.Chain): Response {
+                    val token = runBlocking { thunder.client.getAccessToken() }
+                    val request = chain.request().newBuilder()
+                        .addHeader("Authorization", "Bearer $token")
+                        .build()
+                    return chain.proceed(request)
+                }
+            }
+      - title: Using Retrofit
+        description: 'If your project uses [Retrofit](https://square.github.io/retrofit/), combine it with the OkHttp
+          interceptor above:'
+        code:
+          lang: kotlin
+          content: |-
+            val retrofit = Retrofit.Builder()
+                .baseUrl("https://localhost:8090/")
+                .client(
+                    OkHttpClient.Builder()
+                        .addInterceptor(ThunderIDInterceptor(thunder))
+                        .build()
+                )
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+
+            val api = retrofit.create(MyApiService::class.java)
+  - id: try-the-sample-app
+    title: Try the Android Sample App
+    icon: terminal
+    description: Run the {{ProductName}} Android sample app to see the full authentication lifecycle end to end.
+    intro: 'The [samples repository](https://github.com/thunder-id/samples) ships a sample app in [`quickstarts/quickstart-android`](https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-android)
+      that exercises the full authentication lifecycle end to end: sign-in, sign-up, and sign-out via the SDK''s app-native
+      Flow Execution. } />'
+    sections:
+    - type: steps
+      id: steps
+      title: Try the Android Sample App
+      steps:
+      - title: Prerequisites
+        description: '- Android Studio 2022.3+ - A running {{ProductName}} instance'
+      - title: Prepare the Android Sample
+        code:
+          lang: bash
+          content: |-
+            git clone https://github.com/thunder-id/samples.git
+            cd samples/quickstarts/quickstart-android
+            cp config.properties.example config.properties
+      - title: Configure the Android Sample
+        description: 'This sample uses app-native authentication (Flow Execution API), so only the base URL and application
+          ID are required, no OAuth2 client ID or redirect URIs. | Variable | Description | |----------|-------------|
+          | `THUNDERID_BASE_URL` | Base URL of your {{ProductName}} server (HTTPS) | | `THUNDERID_APPLICATION_ID` |
+          Application UUID from {{ProductName}} console | `config.properties` is gitignored. Never commit real credentials.
+          If your {{ProductName}} server is running on `localhost`, don''t use `localhost` in `THUNDERID_BASE_URL` directly:
+          - **Emulator**: use `https://10.0.2.2:8090`, the emulator''s alias for your host machine''s loopback. - **Physical
+          device**: run `adb reverse tcp:8090 tcp:8090` to forward the port over USB and keep using `https://localhost:8090`,
+          or point the URL at your host machine''s LAN IP.'
+      - title: Attestation via Google Play Integrity (optional)
+        description: 'If the application enforces Google Play Integrity attestation, set `THUNDERID_ATTESTATION_ENABLED=true`
+          and `THUNDERID_CLOUD_PROJECT_NUMBER` to the number (not the ID) of the Google Cloud project linked to your
+          Play Console app, then rebuild. When enabled, the sample mints a token via `PlayIntegrityTokenProvider` (Play
+          Integrity Standard API) and sends it with every native flow-initiate request. Testing this end-to-end requires:
+          - The app uploaded to a Play Console listing (an internal testing track is enough) with your test device''s
+          Google account added as a tester, so Play recognizes the package name and signing certificate. - The Play
+          Integrity API enabled on the linked Google Cloud project. - A release build signed with the certificate registered
+          on the {{ProductName}} application''s attestation config (`certificateSha256Digests`), a debug-signed APK
+          will fail the signing-identity check.'
+      - title: Passkeys (WebAuthn)
+        description: 'Passkey registration/authentication via Jetpack Credential Manager (`CreatePublicKeyCredentialRequest`/`GetPublicKeyCredentialOption`
+          in `PasskeyClient`) requires the server''s passkey relying party (`rp.id`) to be a real HTTPS domain, not
+          `localhost` or `10.0.2.2`. Android verifies the caller is allowed to use that `rp.id` via **Digital Asset
+          Links**: the domain must serve `https:///.well-known/assetlinks.json` declaring this app''s package name and
+          signing certificate SHA-256 fingerprint(s) under `delegate_permission/common.get_login_creds`. Without this,
+          Credential Manager rejects the ceremony. This sample ships `assetlinks.json.example` with a placeholder `sha256_cert_fingerprints`
+          entry for the sample''s `applicationId` (`dev.thunderid.Quickstart`). To exercise passkeys end-to-end: 1.
+          Rename/copy `assetlinks.json.example` to `assetlinks.json` and replace `` with the SHA-256 fingerprint of
+          the signing certificate for the build you''ll test with (get it via `keytool -list -v -keystore -alias ` or
+          `./gradlew signingReport` for a debug build). 2. Host that file at `https:///.well-known/assetlinks.json`,
+          the domain must serve valid HTTPS (self-signed certs will not work). 3. Make sure the server''s passkey `rp.id`
+          matches that same domain, the SDK''s `PasskeyClient` passes whatever `rp.id`/relying-party options the server
+          returns straight through to Credential Manager. 4. No `AndroidManifest.xml` change is required for this, unlike
+          iOS''s Associated Domains entitlement, Digital Asset Links verification is purely a server-hosted file requirement
+          and does not need an App Links intent filter (this sample doesn''t declare one). Exposing a local {{ProductName}}
+          instance under a real, HTTPS-reachable domain (e.g. via a tunnel) is left to you, this sample only wires up
+          the template file/documentation, not the tunnel itself.'
+      - title: Run
+        description: Open in Android Studio, sync Gradle, and run on an API 24+ emulator or device.
+      - title: Next Steps
+        description: '- [Accessing Protected APIs](../accessing-protected-apis): Make authenticated API requests from
+          an Android application using OkHttp with automatic bearer token injection'
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to an Android application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Android SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Read from the access token when it is a JWT with a sub claim, otherwise from the provider's userinfo endpoint.
+          The ID token's claims are not used, so a claim such as email is present only when the access token or the userinfo
+          response carries it.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Revokes the refresh token at the provider's revocation endpoint and clears the stored tokens. The SDK does not
+          call the provider's end-session endpoint.
+      - cells:
+        - App-native SignIn and SignUp components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document over HTTPS. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The ID token's iss must equal the URL the discovery document was read from, without the well-known suffix. A trailing
+          slash is ignored.
+      - cells:
+        - ID token signature
+        - RS256 only. Tokens signed with any other algorithm, including RS384 and ES256, fail validation.
+      - cells:
+        - Public client
+        - The SDK sends no client secret. Register the application as a public client with PKCE.
+      - cells:
+        - state and nonce
+        - The SDK sends neither on the authorization request. A provider that requires state rejects the request.
+      - cells:
+        - HTTPS
+        - endpoints.wellKnown must be an HTTPS URL, and so must baseUrl when you set it.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Android.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add com.example.myapp://callback.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: Replace com.example.myapp with a URL scheme your application owns.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Add the JitPack repository
+        description: The SDK is published through JitPack.
+        code:
+          file: settings.gradle.kts
+          lang: kotlin
+          content: |-
+            dependencyResolutionManagement {
+                repositories {
+                    google()
+                    mavenCentral()
+                    maven("https://jitpack.io")
+                }
+            }
+      - title: Add the dependency
+        description: Replace `<version>` with the latest release tag.
+        code:
+          file: build.gradle.kts
+          lang: kotlin
+          content: |-
+            dependencies {
+                implementation("com.github.thunder-id:android-sdks:<version>")
+            }
+      - title: Register the redirect URI
+        description: Add an intent filter for the redirect scheme to your activity. `singleTask` delivers the callback to
+          the running activity's `onNewIntent`.
+        code:
+          file: AndroidManifest.xml
+          lang: xml
+          content: |-
+            <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:launchMode="singleTask">
+                <intent-filter>
+                    <action android:name="android.intent.action.MAIN" />
+                    <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+                <intent-filter>
+                    <action android:name="android.intent.action.VIEW" />
+                    <category android:name="android.intent.category.DEFAULT" />
+                    <category android:name="android.intent.category.BROWSABLE" />
+                    <data android:scheme="com.example.myapp" />
+                </intent-filter>
+            </activity>
+      - title: Configure the SDK
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. From version 1.18.0 of the SDK, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. Android needs a storage adapter. `fetchUserProfile = false` stops the Compose
+          state from calling the {{ProductName}} user profile endpoint after sign-in. Forward the redirect to `FederatedAuthSession`
+          from `onNewIntent`.
+        code:
+          file: MainActivity.kt
+          lang: kotlin
+          content: |-
+            import android.content.Intent
+            import android.os.Bundle
+            import androidx.activity.ComponentActivity
+            import androidx.activity.compose.setContent
+            import dev.thunderid.android.EncryptedStorageAdapter
+            import dev.thunderid.android.ThunderIDConfig
+            import dev.thunderid.android.ThunderIDEndpoints
+            import dev.thunderid.android.api.auth.FederatedAuthSession
+            import dev.thunderid.compose.ThunderIDProvider
+
+            class MainActivity : ComponentActivity() {
+                override fun onCreate(savedInstanceState: Bundle?) {
+                    super.onCreate(savedInstanceState)
+
+                    val config =
+                        ThunderIDConfig(
+                            clientId = "<your-client-id>",
+                            afterSignInUrl = "com.example.myapp://callback",
+                            afterSignOutUrl = "com.example.myapp://callback",
+                            scopes = listOf("openid", "profile", "email"),
+                            fetchUserProfile = false,
+                            endpoints = ThunderIDEndpoints(wellKnown = "https://idp.example.com/.well-known/openid-configuration"),
+                            storage = EncryptedStorageAdapter(applicationContext),
+                        )
+
+                    setContent {
+                        ThunderIDProvider(config = config) {
+                            HomeScreen()
+                        }
+                    }
+                }
+
+                override fun onNewIntent(intent: Intent) {
+                    super.onNewIntent(intent)
+                    intent.data?.let { FederatedAuthSession.onRedirect(it) }
+                }
+
+                override fun onResume() {
+                    super.onResume()
+                    // A sign-in still pending here means the user closed the browser.
+                    FederatedAuthSession.cancelIfPending()
+                }
+            }
+        note: Choreo Identity & Access Management serves the user profile endpoint, but the SDK calls it under baseUrl. To
+          use it, also set baseUrl to the provider's root URL, such as https://idp.example.com, and leave
+          fetchUserProfile on. Without baseUrl, keep it off.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: kotlin
+            content: ThunderIDConfig(baseUrl = "https://idp.example.com", clientId = "<your-client-id>")
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, or leaves an endpoint
+            out, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths.
+      - title: Sign in through a Custom Tab
+        description: Start sign-in with `signIn()`, which reads the provider's discovery document before it builds the URL.
+          Open the URL with `FederatedAuthSession.launch`, then hand the redirect to `handleRedirectCallback`.
+        code:
+          file: HomeScreen.kt
+          lang: kotlin
+          content: |-
+            import androidx.compose.material3.Button
+            import androidx.compose.material3.Text
+            import androidx.compose.runtime.Composable
+            import androidx.compose.runtime.getValue
+            import androidx.compose.runtime.mutableStateOf
+            import androidx.compose.runtime.remember
+            import androidx.compose.runtime.rememberCoroutineScope
+            import androidx.compose.runtime.setValue
+            import androidx.compose.ui.platform.LocalContext
+            import dev.thunderid.android.IAMException
+            import dev.thunderid.android.api.auth.FederatedAuthSession
+            import dev.thunderid.compose.LocalThunderID
+            import kotlinx.coroutines.launch
+
+            @Composable
+            fun HomeScreen() {
+                val thunderID = LocalThunderID.current
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val user = thunderID.user
+                var error by remember { mutableStateOf<String?>(null) }
+
+                if (user == null) {
+                    Button(onClick = {
+                        scope.launch {
+                            try {
+                                error = null
+                                val url = thunderID.client.signIn()
+                                val redirect = FederatedAuthSession.launch(context, url)
+
+                                thunderID.client.handleRedirectCallback(redirect.toString())
+                                thunderID.refresh()
+                            } catch (e: IAMException) {
+                                // The provider returned an error, or the callback had no authorization code.
+                                error = e.message
+                            }
+                        }
+                    }) { Text("Sign in") }
+                    error?.let { Text(it) }
+                } else {
+                    Text(user.email ?: user.sub ?: "Signed in")
+                    Button(onClick = {
+                        scope.launch {
+                            thunderID.client.signOut()
+                            thunderID.refresh()
+                        }
+                    }) { Text("Sign out") }
+                }
+            }
+        note: Use signIn(), not buildSignInUrl(). The synchronous method does not read the discovery document first. A failed
+          sign-in throws IAMException. Catch that type only, so that coroutine cancellation still propagates.
+
+rail:
+  statsTitle: Package
+  stats:
+    - {label: Package, value: "io.thunderid:android"}
+    - {label: Registry, value: "Gradle"}
+    - {label: Licence, value: "Apache 2.0"}
+  relatedTitle: Related SDKs
+  related: [flutter, ios]

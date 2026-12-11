@@ -1,0 +1,187 @@
+---
+displayed_sidebar: null
+title: ExpressClientConfig
+docType: reference
+description: Configuration reference for the Express SDK, covering all options accepted by ThunderIDExpressClient.
+---
+
+# `ExpressClientConfig`
+
+`ExpressClientConfig` is the main configuration type for `@thunderid/express`.
+
+## Type Relationships
+
+The Express SDK exports these related types:
+
+| Type | Definition |
+| :--- | :--- |
+| `StrictExpressClientConfig` | Express-specific callback fields |
+| `ExpressClientConfig` | `ThunderIDNodeConfig & StrictExpressClientConfig` |
+| `ThunderIDExpressConfig` | Alias of `ExpressClientConfig` |
+
+`ExpressClientConfig` extends `ThunderIDNodeConfig`, which itself extends the base JavaScript SDK configuration. This page focuses on the fields that directly affect Express integration.
+
+## Usage
+
+```js title="index.js" showLineNumbers
+const {thunderID} = require('@thunderid/express');
+
+app.use(
+  thunderID({
+    baseUrl: 'https://localhost:8090',
+    clientId: '<your-client-id>',
+    clientSecret: '<your-client-secret>',
+    afterSignInUrl: 'http://localhost:3000/login',
+    afterSignOutUrl: 'http://localhost:3000/logout',
+    sessionCookie: {
+      expiryTime: 28800,
+      httpOnly: true,
+    },
+  }),
+);
+```
+
+## Core Fields
+
+| Field | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `baseUrl` | `string` | ✅ | Base URL of the <ProductName /> instance |
+| `clientId` | `string` | ❌ | Client ID for the application |
+| `clientSecret` | `string` | ❌ | Client secret for confidential clients |
+
+## Flow Fields
+
+| Field | Type | Required | Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `afterSignInUrl` | `string` | ❌ | `${origin}/login` | Callback URL used after sign-in when not explicitly set |
+| `afterSignOutUrl` | `string` | ❌ | `${origin}/logout` | Callback URL used after sign-out when not explicitly set |
+| `mode` | `'redirect' \| 'embedded'` | ❌ | `'redirect'` | Authentication interaction mode |
+| `signInOptions` | `Record<string, any>` | ❌ | - | Additional authorize request parameters |
+| `authorizationDetails` | `AuthorizationDetail[]` | ❌ | - | RFC 9396 authorization details to request on every sign-in. See [Authorization Details](#authorization-details) |
+| `signOutOptions` | `Record<string, unknown>` | ❌ | - | Additional sign-out request parameters |
+| `applicationId` | `string` | ❌ | - | Application identifier used by some flows such as embedded sign-in |
+
+## Express Callbacks
+
+These fields come from `StrictExpressClientConfig`.
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `onSignIn` | `(res: express.Response, tokenResponse: TokenResponse) => void` | Called after a successful sign-in callback exchange |
+| `onSignOut` | `(res: express.Response) => void` | Called after a successful sign-out completion request |
+| `onError` | `(res: express.Response, exception: ThunderIDRuntimeError) => void` | Called when authentication-related work fails |
+| `onUnauthenticated` | `(res: express.Response) => void` | Intended callback for unauthenticated access handling |
+| `onBackchannelLogout` | `(result: BackchannelLogoutResult) => void \| Promise<void>` | Called after [`handleBackchannelLogout()`](../../middleware/handle-backchannel-logout) ended the SDK's sessions, with the `sid`, the `sub`, the token's `issuedAt` and `sessionsEnded`. Best effort: a failure is logged and the handler still answers `200` |
+
+:::note
+`protect()` accepts its own `onUnauthenticated` callback argument. The current `protect()` implementation does not read `config.onUnauthenticated`.
+:::
+
+## Authorization Details
+
+Set `authorizationDetails` to request [RFC 9396 authorization details](../../../../../guides/protocols/oauth-oidc/rich-authorization-requests), such as a single payment. The details the server granted reach `onSignIn` as `tokenResponse.authorizationDetails`. They can differ from the ones requested, since the user can lower values on the consent step:
+
+```ts title="src/server.ts" showLineNumbers
+import cookieParser from 'cookie-parser'
+import express from 'express'
+import { handleSignIn, thunderID, type TokenResponse } from '@thunderid/express'
+
+const app = express()
+
+app.use(cookieParser())
+app.use(
+  thunderID({
+    baseUrl: 'https://localhost:8090',
+    clientId: '<your-client-id>',
+    clientSecret: '<your-client-secret>',
+    afterSignInUrl: 'http://localhost:3000/callback',
+    scopes: ['openid', 'profile'],
+    authorizationDetails: [
+      {
+        type: 'payment_initiation',
+        creditorName: 'Merchant C',
+        instructedAmount: { currency: 'EUR', amount: 60 },
+      },
+    ],
+    onSignIn: (res: express.Response, tokenResponse: TokenResponse) => {
+      res.json({ authorizationDetails: tokenResponse.authorizationDetails })
+    },
+  }),
+)
+app.get('/login', handleSignIn())
+app.get('/callback', handleSignIn())
+
+app.listen(3000)
+```
+
+`tokenResponse.authorizationDetails` is absent when the server granted none. For the request and token fields, see [Rich Authorization Requests](../../../../javascript/apis/thunderid-javascript-client#rich-authorization-requests) in the JavaScript SDK reference.
+
+## Session Cookie Configuration
+
+The `sessionCookie` field is inherited from `ThunderIDNodeConfig`.
+
+| Field | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `expiryTime` | `number` | `86400` | Session lifetime in seconds |
+| `httpOnly` | `boolean` | `true` | Makes the cookie inaccessible to JavaScript |
+| `sameSite` | `'lax' \| 'strict' \| 'none'` | `'strict'`, or `THUNDERID_SESSION_COOKIE_SAME_SITE` | SameSite policy for the session cookie. See the warning below before you change it |
+| `secure` | `boolean` | `true` when `NODE_ENV` is `production`, otherwise `false` | Requires HTTPS when `true` |
+| `name` | `string` | `thunderid-session`, or `__Host-Http-thunderid-session` when `secure` is `true` (`__Host-thunderid-session` when `httpOnly` is `false`) | Session cookie name. A name you set is used as it is, without the `__Host-Http-` prefix |
+
+The session cookie is always set with `Path=/` and no `Domain`. When it is `Secure` and you have not set `name`, its name takes the `__Host-Http-` prefix, so the browser keeps it to the host that set it, and a subdomain cannot set or overwrite it. A `Secure` cookie needs HTTPS, so serve the app over HTTPS in production, or set `secure: false` when it runs on plain HTTP.
+
+The SDK sets these cookies:
+
+| Cookie | Name in production | Name in development | `SameSite` | Lifetime | Purpose |
+|--------|--------------------|---------------------|------------|----------|---------|
+| Session cookie | `__Host-Http-thunderid-session` | `thunderid-session` | `sameSite`, `Strict` by default | `expiryTime` | Holds the session ID. The tokens stay on the server, in the client's [`storage`](#storage) |
+| Sign-in cookie | `__Host-Http-thunderid-session-state` | `thunderid-session-state` | `Lax` | 15 minutes, deleted when sign-in completes | Holds the session ID the sign-in's `state` and PKCE verifier are stored under, so the callback can check the `state` |
+| Return-to cookie | `__Host-Http-thunderid-return-to` | `thunderid-return-to` | `Lax` | 10 minutes, deleted when sign-in completes | Set only by [`thunderIDBff()`](../../middleware/thunderid-bff): the path to return to after sign-in |
+
+The production names apply when the cookie is `Secure`. The sign-in and return-to cookies are `Lax`, so they come back on the redirect to your sign-in path. The session cookie is set only once sign-in completes. When the session cookie is `strict`, a redirect from your `onSignIn` handler is answered with a page that moves the browser on, so the browser sends the new cookie.
+
+:::warning
+Setting `sameSite: 'lax'` deviates from RFC 10017. The browser then also sends the session cookie when the user follows a link to your app from another site. RFC 10017 recommends `strict` for a Backend for Frontend (BFF), so choose `lax` only when such links must land signed in, and the SDK logs a warning when you do. Cross-site request forgery is still refused by the SDK's request checks.
+:::
+
+## Storage
+
+The Express session cookie carries only a session id. The tokens behind it live in the client's storage, which by default is the memory of the Node.js process: a restart signs everyone out, and each instance of the application sees only the sessions it created. Set `storage`, inherited from `ThunderIDNodeConfig`, to keep them in Redis or another shared store instead:
+
+```ts title="src/server.ts" showLineNumbers
+import Redis from 'ioredis'
+import { createRedisStorage, thunderID } from '@thunderid/express'
+
+const storage = createRedisStorage(new Redis(process.env.REDIS_URL))
+
+app.use(
+  thunderID({
+    baseUrl: 'https://localhost:8090',
+    clientId: '<your-client-id>',
+    clientSecret: '<your-client-secret>',
+    storage,
+  }),
+)
+```
+
+| Behavior | With `storage` |
+| :--- | :--- |
+| Tokens | Kept in the storage, under `<vendor>:0:<client id>:session:<session id>`, where `<vendor>` is the configured `vendor` (`thunderid` by default). The cookie is unchanged |
+| Sign-in in progress | Kept in the storage, so the callback can land on any instance |
+| Embedded flow sessions and the back-channel logout index | Kept in the storage, so [`handleFlow()`](../../middleware/handle-flow) and [`handleBackchannelLogout()`](../../middleware/handle-backchannel-logout) work across instances |
+| Lifetime | A session expires `sessionCookie.expiryTime` seconds after it was last written. A sign-in in progress expires after 15 minutes, as the sign-in cookie does, so a user who takes longer must start the sign-in again |
+| Client configuration | Stays in process memory. The client secret is never written to the storage |
+
+For a walkthrough, see [Keeping sessions in Redis](/sdks-and-tools/express/guides/redis-sessions). `createRedisStorage()` accepts an `ioredis` or `redis` (node-redis) client. `storage` also takes a storage for each kind of data. See [`Storage`](../../../../node/apis/utilities/storage) for the kinds, the keys, and using another store.
+
+## Notes
+
+- `afterSignInUrl` and `afterSignOutUrl` are optional because the Express middleware can derive defaults from the first incoming request origin
+- Use `mode: 'embedded'` only when you plan to mount [`handleFlow()`](../../middleware/handle-flow)
+- Other inherited `ThunderIDNodeConfig` and base JavaScript SDK options remain available, but they are outside the scope of this Express-first reference
+
+## Related APIs
+
+- [`thunderID()`](../../middleware/thunderid)
+- [`handleFlow()`](../../middleware/handle-flow)
+- [`CookieConfig`](../../constants/cookie-config)

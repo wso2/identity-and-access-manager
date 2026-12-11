@@ -1,0 +1,179 @@
+---
+title: Single Sign-On for Flows
+docType: guide
+sidebar_position: 6
+persona: iam
+description: Add Single Sign-On (SSO) to authentication flows so users skip steps they have already completed, using the Check SSO Session and Save / Load Session nodes in the Console Flow Builder.
+---
+
+import {SsoSingleStepDiagram} from '@site/src/components/SsoFlowDiagram';
+
+# Single Sign-On for Flows
+
+Single Sign-On (SSO) lets a user authenticate once and then reuse that authentication across applications, without repeating steps they have already completed. <ProductName /> provides SSO as a building block inside authentication flows: you add two nodes to a flow, and the flow skips authentication steps whenever a valid session already covers them.
+
+This guide explains how flow SSO works, describes the two SSO nodes, and shows how to add SSO to a flow. For the underlying session model, see [Sessions and Single Sign-On](../../key-concepts/authentication/sessions.mdx).
+
+## How Single Sign-On Works
+
+Flow SSO is **flow-centric**: a session belongs to exactly one flow. Every application that authenticates through the same flow shares that flow's session, so the second application reuses the first application's authentication instead of prompting the user again. Two different flows never share a session.
+
+A flow SSO session has three characteristics:
+
+- **Per-flow.** The flow is the grouping key. The session covers only applications that use the same flow.
+- **Carried by the caller.** A browser carries the session in a per-flow cookie. An application that runs the flow itself through the Flow Execution API carries it in the request body. See [App-Native Sign-In](#app-native-sign-in).
+- **Checkpoint-based.** A **checkpoint** is the authentication that SSO can skip. You define it with a **Check SSO Session** node and a **Save / Load Session** node, and the checkpoint covers the steps between them. On a later sign-in, the flow reuses the checkpoint instead of prompting for those steps.
+
+## Single Sign-On Nodes
+
+You build flow SSO from two executor nodes in the Console Flow Builder. You place them around each authentication step you want to make skippable.
+
+### Check SSO Session
+
+The **Check SSO Session** node decides whether the following authentication step can be skipped. Place it immediately before the step. It answers the question: *Can the following authentication be skipped by reusing the existing session?* In a flow definition, it is a `TASK_EXECUTION` step that runs the `SSOCheckExecutor`.
+
+The node has two outcomes:
+
+| Outcome | Link label | Meaning |
+|---|---|---|
+| Success | **Skip to** | A valid session already covers this step. The flow skips the step and continues from the target node. |
+| Failure | **Authenticate** | No reusable session covers this step. The flow runs the full authentication step. |
+
+### Save / Load Session
+
+The **Save / Load Session** node is the checkpoint. Place it at the point where the authentication you want to make skippable completes: the join point that both the **Skip to** and **Authenticate** paths lead to. In a flow definition, it is a `TASK_EXECUTION` step that runs the `SessionExecutor`.
+
+The node performs one of two actions automatically, based on the request:
+
+- On a fresh sign-in, it establishes the session (or attaches to the session an earlier checkpoint in the same sign-in created) and saves the checkpoint for the authentication just completed.
+- On a reused session, it loads the saved checkpoint so downstream nodes read the authenticated user without re-running the steps it covers.
+
+## Add Single Sign-On to a Flow
+
+To make a group of authentication steps skippable, wrap them with a **Check SSO Session** node before the first step and a **Save / Load Session** node at the join point where they complete. The group can be a single step or multiple steps.
+
+The following diagram shows a password step made skippable. The **Skip to** path bypasses the prompt and credential check; the **Authenticate** path runs them. Both paths converge on **Save / Load Session**.
+
+<SsoSingleStepDiagram />
+
+To build this flow:
+
+1. Open the flow in the **Console Flow Builder**.
+2. Add a **Check SSO Session** node after the entry point, before the first authentication step you want to make skippable.
+3. Connect the **Authenticate** outcome to the first node of that authentication (for example, the credentials prompt).
+4. Add a **Save / Load Session** node after the authentication steps complete.
+5. Connect the **Skip to** outcome of **Check SSO Session** directly to the **Save / Load Session** node.
+6. Connect the final node of the authentication to the same **Save / Load Session** node, so both paths converge.
+7. Continue the flow from **Save / Load Session** to the remaining nodes (for example, authorization and the Auth Assertion Generator).
+
+The first time a user signs in, the flow takes the **Authenticate** path and **Save / Load Session** establishes the session. On the next sign-in through the same flow, **Check SSO Session** finds the session and takes the **Skip to** path.
+
+## Organization Units and Single Sign-On
+
+A sign-in lands in one organization unit (OU) where both the user and the application are found. See [Sign Users In to Organization Units](../organization-units/sign-in-to-organization-units.mdx). Single sign-on keeps to it:
+
+- A sign-in that has already decided its OU reuses a session only when the session's user can sign in to that OU. Otherwise the flow takes the **Authenticate** path, so another user of that OU can sign in, and a `prompt=none` request gets `login_required`.
+- A sign-in that reaches **Check SSO Session** with no OU decided follows the OU the user last signed in to with that session. If the user cannot sign in to the application from that OU, or the session has no such OU, the flow takes the **Authenticate** path. The user signs in again, and the flow decides the OU. A `prompt=none` request cannot ask the user, so it gets `login_required` instead.
+
+**Resolve OU** cannot come after **Save / Load Session**. Saving a sign-in flow that can reach a **Resolve OU** node from a **Save / Load Session** node is refused with `FLM-1044`. Place the node in one of two places:
+
+- **Sign in first.** Place a **Resolve OU** node with the `prompt` strategy on the **Authenticate** path, between the sign-in step and **Save / Load Session**. A fresh sign-in decides the OU there, from the OUs the user can sign in to. A sign-in that reuses the session skips it and follows the last-used OU.
+- **Pick first.** Place a **Resolve OU** node with the `prompt` strategy before **Check SSO Session**. Both the fresh and the reused path pass through it, and a reused session is checked again against the OU the user chose.
+
+## Configure Session Lifetime
+
+Two timeouts bound every flow SSO session:
+
+- **Idle timeout**: the maximum inactivity period. The idle deadline moves forward on each use of the session, so an active session stays alive. A sign-in that reuses the session counts as use, and so does a `refresh_token` grant for tokens issued under the session, so an application that keeps a user signed in by refreshing tokens keeps the session alive for other applications too. To limit database writes, the deadline moves at most once per activity-refresh interval, which is 1 minute by default. The default idle timeout is 2 hours.
+- **Absolute timeout**: the maximum total lifetime, fixed when the session is created and never extended. The default is 24 hours.
+
+A session expires when it passes either deadline. After expiry, **Check SSO Session** takes the **Authenticate** path and the user signs in again.
+
+The timeouts are the `session` server-config section. A change applies without a restart: at once on the node that receives it, and on other nodes once their cached copy of the section expires, after 30 seconds by default (see [Cache Property Overrides](../../deployment/configuration.mdx#cache-property-overrides)). A shorter timeout also ends existing sessions that have gone past it, while a longer absolute timeout applies to sessions that start after the change. Durations are in seconds, and a field you leave out takes its default.
+
+Set the section in any of these ways:
+
+- **Console** - in the control plane Console, open the **Sign-in session** tab under **Organization** > **Configurations**. Each timeout shows whether it is the default or a value set here, and **Reset to default** returns a set value to its default. A gateway's Admin Console manages only users, agents, groups, roles and organization units, so it does not show these settings.
+- **Runtime** - send the new value to `PUT /server-config/session` on the control plane. The request replaces the stored value:
+  ```http
+  PUT /server-config/session
+  Authorization: Bearer <admin-access-token>
+  Content-Type: application/json
+
+  {
+    "idleTimeoutSeconds": 3600,
+    "absoluteTimeoutSeconds": 28800
+  }
+  ```
+  A deploy carries it to the gateways. A gateway refuses this request from any token, so on a gateway without a control plane, import the section with the management API key instead (see [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key)).
+- **Declarative** - create the `session` server-config resource, then restart. In a source checkout, use `backend/cmd/server/config/resources/server_configs/session.yaml`; in a packaged distribution, use `<THUNDERID_HOME>/config/resources/server_configs/session.yaml`. A resource that sets either timeout locks the section: runtime writes are rejected with `SCF-1007` until you remove it. With `server_config.store: declarative`, the section is read-only whether or not the resource sets a timeout.
+  ```yaml
+  name: session
+  value:
+    idleTimeoutSeconds: 7200       # 2 hours
+    absoluteTimeoutSeconds: 86400  # 24 hours
+  ```
+
+An idle timeout must not exceed the absolute timeout in effect: the one set with it, or the 24-hour default. The idle timeout in effect never outlasts the absolute timeout, so an absolute timeout shorter than the idle timeout also shortens the idle timeout. That idle timeout must be longer than the activity-refresh interval. The deployment also caps each timeout, at 30 days idle and 365 days absolute unless `session.max_idle_timeout_seconds` and `session.max_absolute_timeout_seconds` in `deployment.yaml` set other maximums (see [Session Configuration](../../deployment/configuration.mdx#session-configuration)). A value that breaks one of these rules, or that has a field the section does not have, is rejected with `SCF-1003`, and a declarative resource that breaks one stops the server from starting. A value stored before the operator raised the activity-refresh interval to or past it still applies, since a stored value is not checked again: the interval in effect is then cut to half the idle timeout until the section is changed.
+
+The activity-refresh interval limits database writes, so the operator sets it in `deployment.yaml` rather than in the section. See [Session Configuration](../../deployment/configuration.mdx#session-configuration).
+
+A token refresh keeps the session alive only if it arrives before the idle deadline. A refresh token issued under the session stops working once the session passes either deadline: a later refresh fails with `invalid_grant`, does not revive the session, and the user signs in again. A refresh inside the activity-refresh interval doesn't move the idle deadline, so an application that refreshes when its access token expires needs an idle timeout longer than the access token validity period plus the activity-refresh interval, with a margin for request latency. The default idle timeout of 2 hours leaves room for the default access token validity of 1 hour and the default interval of 1 minute. A deployment that follows NIST SP 800-63B-4 at AAL2, which recommends an inactivity timeout of no more than 1 hour, should set the idle timeout to 3600 seconds or less and keep the access token validity period of its applications at least the activity-refresh interval below it: 3540 seconds or less with the default interval.
+
+## Session Cookie
+
+<ProductName /> references each flow SSO session with a per-flow cookie named `tid_sso_<hash>`, where `<hash>` is derived from the flow identifier. A separate cookie per flow keeps one flow's session from affecting another. The cookie carries only an opaque handle, never user data, and its attributes follow browser security best practices:
+
+- `HttpOnly`, so client-side scripts cannot read it.
+- `SameSite=Lax`.
+- `Secure`, when the server runs over TLS or `server.public_url` uses `https`, as behind a proxy that terminates TLS.
+
+The cookie lifetime matches the absolute session timeout.
+
+## App-Native Sign-In
+
+An application that runs flows itself through `POST /flow/execute` has no browser cookie, so <ProductName /> also returns the session in the response body. The application stores it and sends it back on later requests.
+
+When a step starts or reuses a session, the response includes it in the `sessionData` array, in the same shape the request uses plus `expiresIn`. When the step started the session, the per-flow cookie is set as well. The session starts at the **Save / Load Session** node, which need not be the last step, so `sessionData` can arrive on an `INCOMPLETE` response. Store it from any response that includes it.
+
+```json
+{
+  "executionId": "01a17bb9-4fd5-7979-afda-9760afc83397",
+  "flowStatus": "COMPLETE",
+  "assertion": "<jwt_token>",
+  "sessionData": [
+    {
+      "flowIdentifier": "f51bdb0f22d906bb",
+      "sessionHandle": "<session_handle>",
+      "expiresIn": 86400
+    }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `flowIdentifier` | Identifies the flow the session belongs to. It is the `<hash>` part of the `tid_sso_<hash>` cookie name. |
+| `sessionHandle` | The session handle. It is the cookie's value. |
+| `expiresIn` | Seconds until the session reaches its absolute timeout. For a reused session, this is the time it has left. The session cookie expires at the same time. |
+
+To reuse a session, send every session the application holds in the `sessionData` array of each request of the flow, not only the first. <ProductName /> does not keep the handle with the flow, so a **Check SSO Session** node reached after a prompt step uses the session sent with that request. <ProductName /> uses the entry whose `flowIdentifier` matches the flow being run, ahead of any session cookie. When that session is valid, **Check SSO Session** takes the **Skip to** path. An entry without a `flowIdentifier` or a `sessionHandle` is refused with a `400` error.
+
+```json
+{
+  "applicationId": "01a17b81-f398-754c-9bc6-2eb2802e1e02",
+  "flowType": "AUTHENTICATION",
+  "sessionData": [
+    {
+      "flowIdentifier": "f51bdb0f22d906bb",
+      "sessionHandle": "<session_handle>"
+    }
+  ]
+}
+```
+
+To ask for a recent sign-in, add `maxAge`, in seconds, to the request that starts the flow. It works as the OpenID Connect `max_age` authorization parameter does for a browser sign-in: a session that signed the user in longer ago than `maxAge` is not reused, **Check SSO Session** takes the **Authenticate** path, and the assertion carries the new `auth_time`. `0` always asks for credentials. Use it to answer an `insufficient_user_authentication` challenge from a self-service API with the `max_age` the challenge names. See [Let Users Change Their Own Account](../../users/manage-users#let-users-change-their-own-account). `maxAge` on any other request, or a negative value, is refused with a `400` error.
+
+To sign the user out, send the same `sessionData` with a `SIGNOUT` flow. A sign-out acts on the application's sign-in flow, so <ProductName /> uses the entry whose `flowIdentifier` matches that flow and ends only that session. The response lists the session in `clearedSessions`, by `flowIdentifier`, so the application can delete it. The listing does not confirm the session was still active.
+
+The session handle resumes the session without authentication, so store it as you would a credential. The cookie's `HttpOnly` attribute does not protect a handle in a response body: any code that reads the response can read it. A handle is not bound to the application that received it, so any application whose sign-in flow is the session's flow can present it.

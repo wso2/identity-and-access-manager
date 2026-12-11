@@ -98,7 +98,7 @@ function buildStations(): Station[] {
     accentColor: '#326CE5',
     iconBackground: 'rgba(50,108,229,0.12)',
     title: 'Kubernetes',
-    chooseIf: 'You want production control while running ThunderID on infrastructure your team manages.',
+    chooseIf: 'You want production control while running Choreo Identity and Access Manager on infrastructure your team manages.',
     cta: 'Continue →',
     icon: <KubernetesLogo />,
     features: [

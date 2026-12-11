@@ -51,8 +51,8 @@ sequenceDiagram
   autonumber
   participant browser as Admin's browser (Team page)
   participant backend as Wayfinder backend (/api/admin)
-  participant tokenEp as ThunderID token endpoint
-  participant mgmt as ThunderID management API
+  participant tokenEp as Choreo Identity and Access Manager token endpoint
+  participant mgmt as Choreo Identity and Access Manager management API
   browser->>backend: Lists users, with the admin's access token
   backend->>backend: Verifies the token, checks user:view, reads ouId
   backend->>tokenEp: Requests a client_credentials token at /ou/{ouId}/oauth2/token

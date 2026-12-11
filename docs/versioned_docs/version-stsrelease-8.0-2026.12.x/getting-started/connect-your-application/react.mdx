@@ -1,0 +1,305 @@
+---
+toc_progress: quickstart
+title: React Quickstart
+docType: quickstart
+sidebar_position: 1
+persona: app
+description: Add {{ProductName}} authentication to a React application using the @thunderid/react SDK.
+---
+
+import {
+  Boxes,
+  Package,
+  LogIn,
+  BookOpen,
+  Clock,
+  Server,
+  Hexagon,
+  FileCode,
+} from '@wso2/oxygen-ui-icons-react';
+
+# React Quickstart
+
+Use this guide to add <ProductName /> authentication to a React application using the `@thunderid/react` SDK.
+
+<SdkQuickstartDownload packageId="react" sample="quickstarts/quickstart-react" icon={<ReactLogo size={22} />} promptFlow="redirect-based" />
+
+<TutorialHero>
+
+## What You Will Learn
+
+<TutorialHeroItem icon={<Boxes />}>Create a new React app using Vite</TutorialHeroItem>
+<TutorialHeroItem icon={<Package />}>Install the <code>@thunderid/react</code> package</TutorialHeroItem>
+<TutorialHeroItem icon={<LogIn />}>Build with <ProductName /> prebuilt components</TutorialHeroItem>
+
+## Prerequisites
+
+<TutorialHeroItem icon={<Clock />}>About 15 minutes</TutorialHeroItem>
+<TutorialHeroItem icon={<Hexagon />}>Node.js installed on your system</TutorialHeroItem>
+<TutorialHeroItem icon={<Package />}>npm, yarn, or pnpm</TutorialHeroItem>
+<TutorialHeroItem icon={<FileCode />}>Your preferred code editor</TutorialHeroItem>
+
+</TutorialHero>
+
+<Stepper stepNode="h2" as="h2">
+
+## Run <ProductName />
+
+Start a local <ProductName /> instance. Pick the method that works best for you:
+
+<RunThunderID />
+
+Once it's running, the console is available at [https://localhost:8090/console](https://localhost:8090/console).
+
+## Create an Application
+
+1. Sign in to the Console.
+
+    :::info Test User
+    If you used the default setup, sign in to the Console as `admin` with the password generated during setup and printed to the setup output (unless you supplied your own).
+    :::
+
+2. Navigate to **Applications**.
+3. Click **Add application**.
+4. From the **Choose a type** page, select **React**.
+5. Enter a name (e.g. `My React App`).
+6. Click **Create**.
+7. Select how you want to sign in users (e.g., email/password, social login, etc.).
+8. Select Theme settings and other options.
+9. In the Configuration step, click on the banner to add Vite's development server URL to the list of **Authorized redirect URIs** & **CORS allowed origins**. The default is `http://localhost:5173` (adjust the port if your dev server uses a different one).
+
+:::note Note
+Copy the **Client ID** from the **General** tab. You'll need it when configuring the SDK.
+:::
+
+## Create a React App
+
+Create your new React app using Vite:
+
+<CodeGroup>
+  <CodeBlock lang="bash" label="npm">
+    npm create vite@latest my-react-app -- --template react
+    cd my-react-app
+    npm install
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Yarn">
+    yarn create vite my-react-app --template react
+    cd my-react-app
+    yarn install
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="pnpm">
+    pnpm create vite my-react-app --template react
+    cd my-react-app
+    pnpm install
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Bun">
+    bun create vite my-react-app --template react
+    cd my-react-app
+    bun install
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Deno">
+    deno run -A npm:create-vite@latest my-react-app --template react
+    cd my-react-app
+    deno install
+  </CodeBlock>
+</CodeGroup>
+
+## Install @thunderid/react
+
+Install the <ProductName /> React SDK in your project:
+
+<CodeGroup>
+  <CodeBlock lang="bash" label="npm">
+    npm install @thunderid/react
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Yarn">
+    yarn add @thunderid/react
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="pnpm">
+    pnpm add @thunderid/react
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Bun">
+    bun add @thunderid/react
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Deno">
+    deno add npm:@thunderid/react
+  </CodeBlock>
+</CodeGroup>
+
+## Add ThunderIDProvider to Your App
+
+The `<ThunderIDProvider />` serves as a context provider for the SDK. Integrate it by wrapping your root component.
+
+Update the `main.jsx` file with the following:
+
+:::warning Configuration
+Replace `<your-client-id>` with the Client ID you obtained when creating the application in <ProductName />.
+:::
+
+```jsx title="src/main.jsx" {3,9-12,14} showLineNumbers
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { ThunderIDProvider } from '@thunderid/react'
+import App from './App.jsx'
+import './index.css'
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <ThunderIDProvider
+      clientId="<your-client-id>"
+      baseUrl="https://localhost:8090"
+    >
+      <App />
+    </ThunderIDProvider>
+  </StrictMode>
+)
+```
+
+### Configuration Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `clientId` | The Client ID from your <ProductName /> application |
+| `baseUrl` | Your <ProductName /> instance URL (e.g., `https://localhost:8090`) |
+
+## Build with <ProductName /> Components
+
+You can control which content signed-in and signed-out users can see with the prebuilt control components. Replace the content of `App.jsx` with the following, which uses these components:
+
+- `<SignedIn>`: Children of this component can only be seen while signed in.
+- `<SignedOut>`: Children of this component can only be seen while signed out.
+- `<UserDropdown />`: Shows the signed-in user's avatar. Selecting it opens a dropdown menu with account management options.
+- `<SignInButton />`: An unstyled component that links to the <ProductName />-hosted sign-in page.
+
+```jsx title="src/App.jsx" {1-8,15-20} showLineNumbers
+import {
+  SignedIn,
+  SignedOut,
+  SignInButton,
+  SignOutButton,
+  Loading,
+  UserDropdown
+} from '@thunderid/react'
+import './App.css'
+
+function App() {
+  return (
+    <>
+      <section id="center">
+        <SignedIn>
+          <UserDropdown />
+        </SignedIn>
+        <SignedOut>
+          <SignInButton>Sign In</SignInButton>
+        </SignedOut>
+      </section>
+    </>
+  )
+}
+
+export default App
+```
+
+## Run Your App
+
+Start the development server:
+
+<CodeGroup>
+  <CodeBlock lang="bash" label="npm">
+    npm run dev
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Yarn">
+    yarn dev
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="pnpm">
+    pnpm run dev
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Bun">
+    bun run dev
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="Deno">
+    deno task dev
+  </CodeBlock>
+</CodeGroup>
+
+:::note Test credentials
+You'll need a user to sign in with. If you haven't created one yet, open <ConsoleUrl />, navigate to **Users**, and add a test user with an email and password.
+:::
+
+:::tip Success
+Visit your app at 🌐 [http://localhost:5173](http://localhost:5173)
+
+You should see the `<SignInButton />`. Click it, you'll be redirected to the <ProductName />-hosted sign-in page. Login with your test user and you'll land back in your app with the user profile displayed.
+:::
+
+</Stepper>
+
+<ProductionOptions
+  id="before-you-go-to-production"
+  eyebrow="Before you go to production"
+  title="Need single logout or more secure token storage?"
+  intro={<p>This quickstart runs entirely in the browser, so the SDK keeps your <strong>tokens in browser storage</strong>, where any script on the page can read them. It also can't support single logout: if users sign in to this app and another app through single sign-on, signing out of the other app leaves them signed in here until their tokens stop working. If either matters for your app, pick one of these setups.</p>}
+>
+  <ProductionOption
+    title="Build with Next.js"
+    icon={<NextLogo size={20} />}
+    badge="Recommended"
+    recommended
+    points={['Tokens in an HttpOnly cookie that scripts cannot read', 'Single logout through back-channel logout']}
+    links={[{label: 'Next.js Quickstart', href: '../nextjs'}]}
+  >
+    Still React, with a server side. The Next.js SDK signs users in on the server and receives back-channel logout.
+  </ProductionOption>
+  <ProductionOption
+    title="Add a Backend for Frontend (BFF)"
+    icon={<Server size={18} />}
+    badge="Can't migrate?"
+    points={['No rewrite of your React code', 'Single logout through the BFF']}
+    links={[
+      {label: 'React and Express BFF sample', href: 'https://github.com/thunder-id/samples/tree/main/patterns/bff-react-express'},
+      {label: 'How to set up a BFF', href: '/sdks-and-tools/react/guides/backend-for-frontend'},
+    ]}
+  >
+    Keep this React app and add a small server that signs users in and holds the tokens. The refresh token stays on the server, and the browser gets an `HttpOnly` session cookie.
+  </ProductionOption>
+</ProductionOptions>
+
+## Run the Sample App
+
+The [React sample](https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-react) is a working version of the app this guide builds. To run it instead of building the app yourself:
+
+1. Download the sample from its [releases](https://github.com/thunder-id/samples/releases?q=sample%2Fquickstarts%2Fquickstart-react&expanded=true) and open its folder.
+2. Create `.env` in the sample's folder with your application's values:
+
+   ```dotenv title=".env"
+   VITE_THUNDERID_BASE_URL=https://localhost:8090
+   VITE_THUNDERID_CLIENT_ID=<your-client-id>
+   ```
+
+3. Install the dependencies and start the app:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+4. Open [http://localhost:5173](http://localhost:5173) and sign in.
+
+## What's Next
+
+<NextSteps>
+  <NextStepsCard title="Upgrade the sign-in flow" href="../../../guides/flows/what-are-flows" description="Add MFA, passkeys, or social login to your flow, no app code changes required." cta="Flow Designer" />
+  <NextStepsCard title="React SDK Reference" href="../../../sdks-and-tools/react/overview" description="Explore the full API reference for the React SDK." cta="API Reference" />
+</NextSteps>

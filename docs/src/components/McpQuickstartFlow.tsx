@@ -15,7 +15,9 @@
 // under the License.
 
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import SvgLabelLines from './SvgLabelLines';
 import type {DocusaurusProductConfig} from '@site/docusaurus.product.config';
+import {labelOffsetBelow} from '@site/src/utils/svgLabel';
 import './WayfinderDiagrams.css';
 
 function PersonIcon({className = undefined}: {className?: string}) {
@@ -34,6 +36,9 @@ export function McpOAuthFlowDiagram() {
   const {siteConfig} = useDocusaurusContext();
   const productName =
     (siteConfig.customFields?.product as DocusaurusProductConfig | undefined)?.project.name ?? siteConfig.title;
+  // The identity box title sits at y=30 like the MCP Client title (it was 42);
+  // the lines under it move by that change plus whatever the wrapped name adds.
+  const idpShift = labelOffsetBelow(productName, 22, 'down') - 12;
 
   return (
     <div className="uc-agent-wayfinder-arch uc-mcp-qs-arch">
@@ -93,17 +98,16 @@ export function McpOAuthFlowDiagram() {
         {/* ThunderID — tall box on the right */}
         <g className="uc-agent-wayfinder-arch__idp" transform="translate(560,76)">
           <rect width="220" height="240" rx="10" />
-          <text x="110" y="42" textAnchor="middle" className="uc-agent-wayfinder-arch__idp-title">
-            {productName}
-          </text>
-          <text x="110" y="64" textAnchor="middle" className="uc-agent-wayfinder-arch__sub">
+          {/* Title level with the neighbouring box titles; the rest moves down by what the wrapped name adds. */}
+          <SvgLabelLines label={productName} x={110} y={30} lineHeight={22} grow="down" textAnchor="middle" className="uc-agent-wayfinder-arch__idp-title" />
+          <text x="110" y={64 + idpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__sub">
             Authorization Server
           </text>
-          <line x1="26" y1="78" x2="194" y2="78" className="uc-agent-wayfinder-arch__divider" />
-          <text x="110" y="104" textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
+          <line x1="26" y1={78 + idpShift} x2="194" y2={78 + idpShift} className="uc-agent-wayfinder-arch__divider" />
+          <text x="110" y={104 + idpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
             Signs users in and
           </text>
-          <text x="110" y="122" textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
+          <text x="110" y={122 + idpShift} textAnchor="middle" className="uc-agent-wayfinder-arch__detail">
             issues scoped JWTs
           </text>
         </g>

@@ -1,0 +1,53 @@
+---
+displayed_sidebar: null
+title: CookieConfig
+docType: reference
+description: Session cookie name constants and defaults for the Node.js SDK's cookie-based session management.
+---
+
+# `CookieConfig`
+
+`CookieConfig` is a constants class that exposes the default values used for session cookie configuration in the <ProductName /> Node.js SDK. Use these constants when setting cookies for session management or when passing options to [`getSessionCookieOptions`](../get-session-cookie-options).
+
+## Usage
+
+```ts title="src/routes/callback.ts" showLineNumbers
+import { CookieConfig } from '@thunderid/node'
+
+const secure = process.env.NODE_ENV === 'production'
+
+// The default session cookie name, with the __Host-Http- prefix when the cookie is Secure
+res.cookie(CookieConfig.withHostPrefix(CookieConfig.getSessionCookieName(), secure), sessionId, {
+  httpOnly: CookieConfig.DEFAULT_HTTP_ONLY,
+  maxAge: CookieConfig.DEFAULT_MAX_AGE * 1000, // convert to milliseconds
+  path: '/',
+  sameSite: CookieConfig.DEFAULT_SAME_SITE,
+  secure,
+})
+```
+
+## Constants
+
+| Constant | Type | Value | Description |
+| :--- | :--- | :--- | :--- |
+| `HOST_PREFIX` | `string` | `'__Host-Http-'` | The cookie name prefix `withHostPrefix()` adds to a `Secure`, `HttpOnly` cookie. |
+| `HOST_ONLY_PREFIX` | `string` | `'__Host-'` | The prefix `withHostPrefix()` adds to a `Secure` cookie that is not `HttpOnly`. |
+| `DEFAULT_MAX_AGE` | `number` | `3600` | Default cookie lifetime in seconds (1 hour). |
+| `DEFAULT_HTTP_ONLY` | `boolean` | `true` | Whether the cookie is inaccessible to JavaScript. |
+| `DEFAULT_SAME_SITE` | `'lax' \| 'strict' \| 'none'` | `'strict'` | Default `SameSite` attribute for cross-origin request behavior. |
+| `DEFAULT_SECURE` | `boolean` | `true` | Whether the cookie requires an HTTPS connection. |
+
+## Methods
+
+| Method | Returns | Description |
+| :--- | :--- | :--- |
+| `getSessionCookieName(vendor?)` | `string` | The session cookie name, `<vendor>-session`. `vendor` defaults to `thunderid`. |
+| `getTempSessionCookieName(vendor?)` | `string` | The name of the cookie that carries a sign-in in progress, `<vendor>-session-state`. |
+| `resolveSessionCookieName(vendor?, overrideName?)` | `string` | `overrideName` when set, otherwise `getSessionCookieName(vendor)`. |
+| `resolveTempSessionCookieName(vendor?, overrideName?)` | `string` | `overrideName` when set, otherwise `getTempSessionCookieName(vendor)`. |
+| `withHostPrefix(name, secure, httpOnly?)` | `string` | Adds the `__Host-Http-` prefix, which RFC 10017 recommends, to `name` when `secure` is `true` and the name does not already start with `__Host-`. When `httpOnly` is `false` (it defaults to `true`), it adds only `__Host-`, because a browser refuses a cookie that is not `HttpOnly` under `__Host-Http-`. A browser accepts a `__Host-` cookie only when it is `Secure`, has `Path=/`, and has no `Domain`, so a subdomain cannot set or overwrite it. A browser that supports `Http-` also refuses the cookie unless it comes from a `Set-Cookie` header with `HttpOnly`. Without `Secure`, as on a plain-HTTP development server, the name is returned as it is, because the browser would drop the prefixed cookie. |
+
+## Related
+
+- [`CookieOptions`](../cookie-options): Interface describing cookie option fields
+- [`getSessionCookieOptions()`](../get-session-cookie-options): Helper to build cookie options using these defaults

@@ -192,7 +192,7 @@ sections:
       - label: Release notes
         href: https://github.com/thunder-id/python-sdks/releases
       - label: "{{ProductName}} issues"
-        href: https://github.com/thunder-id/thunderid/issues
+        href: https://github.com/wso2/identity-and-access-manager/issues
 
 rail:
   statsTitle: Package

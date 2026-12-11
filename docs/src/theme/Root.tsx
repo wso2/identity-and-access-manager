@@ -17,10 +17,10 @@
 import {useLocation} from '@docusaurus/router';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
-import {DefaultTheme} from '@thunderid/design';
 import {LoggerProvider, LogLevel} from '@thunderid/logger/react';
 import {OxygenUIThemeProvider} from '@wso2/oxygen-ui';
 import {PropsWithChildren, useEffect, useMemo} from 'react';
+import ChoreoLabsPaletteTheme from './choreoLabsPaletteTheme';
 import {applyPersona, getPersonaOptions, type Persona} from './NavbarItem/persona-utils';
 import type {DocusaurusProductConfig} from '@site/docusaurus.product.config';
 
@@ -59,7 +59,7 @@ export default function Root({children = null}: PropsWithChildren<Record<string,
   }, [personas]);
 
   return (
-    <OxygenUIThemeProvider theme={DefaultTheme}>
+    <OxygenUIThemeProvider theme={ChoreoLabsPaletteTheme}>
       <LoggerProvider
         logger={{
           level: LogLevel.DEBUG,

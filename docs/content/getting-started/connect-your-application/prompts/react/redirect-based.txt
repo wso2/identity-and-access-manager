@@ -1,7 +1,7 @@
 # Integrate {{productName}} Authentication in React Application (Inbuilt Mode)
 
 ## Context
-I have a React application and I want to integrate {{productName}}'s authentication system using the ThunderID React SDK with {{productName}}-hosted login pages.
+I have a React application and I want to integrate {{productName}}'s authentication system using the Choreo Identity and Access Manager React SDK with {{productName}}-hosted login pages.
 
 ## Requirements
 - Use @thunderid/react SDK for authentication
@@ -28,7 +28,7 @@ I have a React application and I want to integrate {{productName}}'s authenticat
 3. Install dependencies: `npm install`
 4. Install @thunderid/react package: `npm install @thunderid/react`
 5. Wrap your app with <ThunderIDProvider /> and configure clientId and baseUrl
-6. Build with ThunderID components: use <SignedIn>, <SignedOut>, <SignInButton />, and <UserDropdown /> to control what signed-in and signed-out users see
+6. Build with Choreo Identity and Access Manager components: use <SignedIn>, <SignedOut>, <SignInButton />, and <UserDropdown /> to control what signed-in and signed-out users see
 7. Run the development server: `npm run dev`
 
-Please provide complete, working code with proper configuration for {{productName}} authentication using the ThunderID React SDK.
+Please provide complete, working code with proper configuration for {{productName}} authentication using the Choreo Identity and Access Manager React SDK.

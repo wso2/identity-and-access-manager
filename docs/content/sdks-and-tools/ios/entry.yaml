@@ -599,7 +599,7 @@ guides:
   - id: accessing-protected-apis
     title: Accessing Protected APIs
     icon: key
-    description: Make authenticated API requests from an iOS application using bearer tokens from the ThunderID SDK.
+    description: Make authenticated API requests from an iOS application using bearer tokens from the Choreo Identity and Access Manager SDK.
     intro: When your app needs to call a backend API that requires authentication, use `ThunderIDClient.getAccessToken()`
       to retrieve a valid access token and attach it as a Bearer token to your requests. The SDK automatically refreshes
       the token if it has expired.

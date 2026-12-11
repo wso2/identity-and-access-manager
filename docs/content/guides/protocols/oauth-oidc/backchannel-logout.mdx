@@ -18,7 +18,7 @@ sequenceDiagram
     autonumber
     participant B as Browser
     participant A as Application A
-    participant T as ThunderID
+    participant T as Choreo Identity and Access Manager
     participant R as Application B (your app)
     B->>A: Sign out
     A->>T: GET /oauth2/logout (RP-Initiated Logout)
