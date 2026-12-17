@@ -46,11 +46,6 @@ on:
         required: false
         type: boolean
         default: false
-      run_performance_test:
-        description: 'Run performance tests after release'
-        required: false
-        type: boolean
-        default: true
 
 # Add permissions to allow pushing tags and packages
 permissions:
@@ -59,7 +54,7 @@ permissions:
 
 env:
   GOFLAGS: "-mod=readonly"
-  PRODUCT_NAME: "ThunderID"
+  PRODUCT_NAME: "Choreo Identity & Access Management"
   PRODUCT_NAME_LOWER: "choreo-iam"
   RELEASE_BRANCH: ${{ inputs.branch || 'release' }}
   RELEASE_GIT_USER_NAME: "thunderid-automation-bot"
@@ -76,7 +71,6 @@ jobs:
       version: ${{ steps.get_version.outputs.version }}
       semver: ${{ steps.get_version.outputs.semver }}
       prerelease: ${{ steps.get_version.outputs.prerelease }}
-      run_performance_test: ${{ steps.get_version.outputs.run_performance_test }}
       commit_version: ${{ steps.get_version.outputs.commit_version }}
       cli_suite: ${{ steps.cli_suite.outputs.present }}
       server_pack: ${{ steps.layout.outputs.server_pack }}
@@ -103,7 +97,6 @@ jobs:
           VERSION_INPUT: ${{ github.event.inputs.version }}
         run: |
           PRERELEASE="${{ github.event.inputs.prerelease }}"
-          RUN_PERF_TEST="${{ github.event.inputs.run_performance_test }}"
           BUMP_TYPE="${{ github.event.inputs.bump_type }}"
           USE_EXISTING_VERSION="${{ github.event.inputs.use_existing_version }}"
           COMMIT_VERSION_BUMP="${{ github.event.inputs.commit_version_bump }}"
@@ -173,12 +166,11 @@ jobs:
             fi
           fi
 
-          echo "✅ Selected release version: $VERSION (Commit version: $COMMIT_VERSION, Prerelease: $PRERELEASE, Perf Test: $RUN_PERF_TEST)"
+          echo "✅ Selected release version: $VERSION (Commit version: $COMMIT_VERSION, Prerelease: $PRERELEASE)"
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           # The distribution file names carry the version without the leading 'v'
           echo "semver=${VERSION#v}" >> $GITHUB_OUTPUT
           echo "prerelease=$PRERELEASE" >> $GITHUB_OUTPUT
-          echo "run_performance_test=$RUN_PERF_TEST" >> $GITHUB_OUTPUT
           echo "commit_version=$COMMIT_VERSION" >> $GITHUB_OUTPUT
 
       - name: ✅ Validate Release Version
@@ -1319,48 +1311,6 @@ jobs:
           release-name: ${{ steps.release_info.outputs.release_name }}
           release-tag: ${{ steps.release_info.outputs.release_tag }}
           release-url: ${{ steps.release_info.outputs.release_url }}
-
-  trigger-performance-test:
-    name: 🧪 Trigger Performance Test
-    runs-on: ubuntu-latest
-    needs: [resolve, release]
-    if: ${{ !cancelled()
-      && needs.release.result == 'success'
-      && needs.resolve.outputs.run_performance_test == 'true' }}
-    steps:
-      - name: ⚡ Trigger Performance Test Workflows
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          SERVER_PACK: ${{ needs.resolve.outputs.server_pack }}
-        with:
-          github-token: ${{ secrets.THUNDER_GITHUB_BOT_TOKEN }}
-          script: |
-            // Construct the pack URL using the release version
-            const releaseTag = '${{ needs.release.outputs.release_tag }}';
-            const serverPack = process.env.SERVER_PACK;
-            const serverDistributionUrl = `https://github.com/${{ github.repository }}/releases/download/${releaseTag}/${serverPack}-${releaseTag.replace('v', '')}-linux-x64.zip`;
-            const pushBenchmarkToGitHub = ${{ github.repository == 'thunder-id/thunderid' }};
-
-            try {
-              console.log(`🔄 Triggering performance test workflow`);
-              await github.rest.actions.createWorkflowDispatch({
-                owner: 'asgardeo',
-                repo: 'thunder-performance',
-                workflow_id: 'vm-perf-workflow.yml',
-                ref: 'main',
-                inputs: {
-                  THUNDER_PACK_URL: serverDistributionUrl,
-                  CONCURRENCY: '50,200,500',
-                  PUSH_BENCHMARKS_TO_GITHUB: pushBenchmarkToGitHub
-                }
-              });
-              console.log(`✅ Performance test workflow triggered successfully`);
-            } catch (error) {
-              console.error(`❌ Failed to trigger performance test workflow:`, error);
-            }
-
-            // Return success
-            return {success: true};
 
   trigger-deploy-docs:
     name: 📚 Trigger Deploy Documentation

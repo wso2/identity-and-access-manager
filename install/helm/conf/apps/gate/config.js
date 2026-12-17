@@ -18,7 +18,7 @@
 
 window.__IAM_RUNTIME_CONFIG__ = {
   brand: {
-    product_name: {{ .Values.configuration.brand.productName | default "ThunderID" | quote }},
+    product_name: {{ .Values.configuration.brand.productName | default "Choreo Identity & Access Management" | quote }},
     favicon: {
       light: {{ .Values.configuration.brand.favicon.light | default "assets/images/favicon.ico" | quote }},
       dark: {{ .Values.configuration.brand.favicon.dark | default "assets/images/favicon-inverted.ico" | quote }},

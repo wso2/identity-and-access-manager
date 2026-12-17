@@ -7,7 +7,7 @@ inputs:
   extra-ports:
     description: >-
       Additional space-separated ports to check beyond the suite's fixed set (8090 for
-      ThunderID, 5173/8787/8788/2525/8795 for the Wayfinder sample). Used for a local
+      the server, 5173/8787/8788/2525/8795 for the Wayfinder sample). Used for a local
       release server, for example.
     required: false
     default: ''

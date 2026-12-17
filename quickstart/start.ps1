@@ -28,6 +28,8 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
     exit 1
 }
 
+$PRODUCT_NAME = "Choreo Identity & Access Management"
+
 $SCRIPT_DIR = $PSScriptRoot
 Set-Location $SCRIPT_DIR
 
@@ -52,7 +54,7 @@ Stop-PortListener -Port $DP_PORT
 Stop-PortListener -Port $AUTH_DP_PORT
 
 Write-Host "========================================="
-Write-Host "   ThunderID Quickstart"
+Write-Host "   $PRODUCT_NAME Quickstart"
 Write-Host "========================================="
 Write-Host ""
 

@@ -10,7 +10,7 @@
 
 set -e
 
-PRODUCT_NAME="ThunderID"
+PRODUCT_NAME="Choreo Identity & Access Management"
 PRODUCT_NAME_LOWERCASE="$(echo "$PRODUCT_NAME" | tr '[:upper:]' '[:lower:]')"
 
 echo "✅ Verifying all build artifacts were created..."

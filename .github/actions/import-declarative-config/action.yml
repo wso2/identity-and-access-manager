@@ -1,6 +1,6 @@
-name: 'Import Declarative Config into ThunderID'
+name: 'Import Declarative Config'
 description: 'POSTs a declarative config YAML file to /import with upsert enabled, and fails if the HTTP call fails or any resource in it fails to import'
-author: 'The ThunderID Authors'
+author: 'Choreo Labs'
 
 inputs:
   config-path:
@@ -18,7 +18,7 @@ inputs:
     required: false
     default: '{}'
   server-url:
-    description: 'Base URL of the running ThunderID server'
+    description: 'Base URL of the running server'
     required: false
     default: 'https://localhost:8090'
 

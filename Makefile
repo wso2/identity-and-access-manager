@@ -17,8 +17,8 @@
 # Constants
 VERSION_FILE=version.txt
 VERSION=$(shell cat $(VERSION_FILE))
-BINARY_NAME=thunderid
-PRODUCT_NAME=ThunderID
+BINARY_NAME=choreo-iam
+PRODUCT_NAME=Choreo Identity & Access Management
 
 export WITHOUT_CONSENT ?= false
 

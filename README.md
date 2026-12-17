@@ -43,8 +43,8 @@ The quickstart pack runs a Control Plane and a Data Plane that are already wired
 ./build.sh build_quickstart
 
 cd target/dist
-unzip thunderid-[0-9]*.zip
-cd thunderid-[0-9]*/
+unzip choreo-iam-[0-9]*.zip
+cd choreo-iam-[0-9]*/
 ./setup.sh   # once
 ./start.sh
 ```

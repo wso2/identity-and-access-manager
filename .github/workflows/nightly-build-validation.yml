@@ -27,7 +27,7 @@ permissions:
 
 env:
   GOFLAGS: "-mod=readonly"
-  PRODUCT_NAME: "ThunderID"
+  PRODUCT_NAME: "Choreo Identity & Access Management"
 
 jobs:
   validate-complete-build:
@@ -81,12 +81,12 @@ jobs:
           REQUESTED: ${{ github.event.inputs.dist-tag }}
         run: |
           set -euo pipefail
-          PUBLISHED="$(npm view choreo-iam dist-tags --json)"
+          PUBLISHED="$(npm view thunderid dist-tags --json)"
           TAGS="$(node -e '
             const published = JSON.parse(process.argv[1]);
             const wanted = process.argv[2] ? [process.argv[2]] : ["latest", "next"];
             for (const tag of wanted.filter(t => !published[t])) {
-              console.error(`⏭️ choreo-iam@${tag} is not published, so it is not tested`);
+              console.error(`⏭️ thunderid@${tag} is not published, so it is not tested`);
             }
             console.log(JSON.stringify(wanted.filter(t => published[t])));
           ' "$PUBLISHED" "$REQUESTED")"
@@ -121,7 +121,7 @@ jobs:
 
       - name: 🔎 Report What Is Being Tested
         run: |
-          echo "CLI:     $(npm view choreo-iam@${{ matrix.dist-tag }} version 2>/dev/null || echo 'not published')"
+          echo "CLI:     $(npm view thunderid@${{ matrix.dist-tag }} version 2>/dev/null || echo 'not published')"
           echo "Product: $(curl -fsSL https://thunderid.dev/data/releases.json | \
             node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
               try { console.log(JSON.parse(s).latestRelease.tagName) } catch { console.log("unreadable") }})')"
@@ -171,7 +171,7 @@ jobs:
             '{
               "cards": [{
                 "header": {
-                  "title": "🔴 ThunderID CLI E2E Failed",
+                  "title": "🔴 CLI E2E Failed",
                   "subtitle": ("Nightly - " + $failure_date),
                   "imageUrl": "https://raw.githubusercontent.com/github/explore/main/topics/cli/cli.png",
                   "imageStyle": "AVATAR"
