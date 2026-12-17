@@ -1,0 +1,68 @@
+# Copyright (c) 2026, Choreo Labs LLC. (https://choreolabs.com).
+#
+# Choreo Labs licenses this file to you under the Apache License,
+# Version 2.0 (the "License"); you may not use this file except
+# in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied. See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# Paths scripts/sync-upstream.sh never takes from upstream ThunderID. Each is
+# kept exactly as it is on the target branch: present with our content, or
+# absent if we removed it, so an upstream change can neither override it nor
+# bring a removed file back. One rule per line, a verb and a path (a file or
+# a directory, from the repository root):
+#
+#   keep    Ours replaces upstream's. Upstream's changes are listed in the
+#           sync pull request under "Left out", to port by hand what applies.
+#   ignore  Not taken from upstream at all. Upstream's changes are only noted.
+#
+# Text inside the docs pages is not listed here: scripts/rebrand.py renames
+# it on both sides of each upstream change, so those pages merge as usual.
+
+# Docs site: the Choreo Identity and Access Manager identity.
+keep    docs/docusaurus.config.ts
+keep    docs/docusaurus.product.config.ts
+keep    docs/i18n/en-US/docusaurus-theme-classic/navbar.json
+keep    docs/i18n/en-US/docusaurus-theme-classic/footer.json
+keep    docs/src/components/Footer.tsx
+keep    docs/src/pages
+keep    docs/static/assets/images/logo-mini.svg
+keep    docs/static/assets/images/logo-mini-inverted.svg
+keep    docs/static/favicon.ico
+keep    docs/static/favicon.svg
+
+# Docs site: our versions, not upstream's.
+ignore  docs/versions.json
+ignore  docs/versioned_docs
+ignore  docs/versioned_sidebars
+ignore  docs/static/api/v1.0.x
+ignore  docs/static/api/v1.1.x
+
+# Docs site: the parts of the website we do not host.
+ignore  docs/blog
+ignore  docs/community
+ignore  docs/sidebarsCommunity.ts
+ignore  docs/i18n/en-US/docusaurus-plugin-content-blog
+ignore  docs/src/components/BrandPage.tsx
+ignore  docs/src/components/Blog
+ignore  docs/src/components/CommunityDay
+ignore  docs/src/components/CommunityOverview.tsx
+ignore  docs/src/components/ContributorCloud.tsx
+ignore  docs/src/components/ContributorsGrid.tsx
+ignore  docs/src/components/Events
+ignore  docs/src/components/HomePage
+ignore  docs/src/theme/BlogListPage
+ignore  docs/src/theme/BlogPostPage
+ignore  docs/src/theme/NavbarItem/GitHubStarButton.tsx
+ignore  docs/static/assets/images/blog
+ignore  docs/static/assets/images/events
+ignore  docs/static/assets/images/og-image.png
+ignore  docs/static/data/events.json
