@@ -17,7 +17,9 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"testing"
 
@@ -577,6 +579,7 @@ func (s *TaskExecutionNodeTestSuite) TestBuildNodeResponsePreservesExecutorData(
 		RedirectURL:    "https://example.com",
 		RuntimeData:    map[string]string{"runtime": "data"},
 		Assertion:      "assertion-token",
+		RollbackData:   providers.RollbackData{Actions: []providers.RollbackAction{{Action: "create", Ref: "ou-1"}}},
 	}
 
 	nodeResp := node.buildNodeResponse(execResp)
@@ -589,6 +592,7 @@ func (s *TaskExecutionNodeTestSuite) TestBuildNodeResponsePreservesExecutorData(
 	s.Equal("https://example.com", nodeResp.RedirectURL)
 	s.Equal("data", nodeResp.RuntimeData["runtime"])
 	s.Equal("assertion-token", nodeResp.Assertion)
+	s.Equal(execResp.RollbackData.Actions, nodeResp.RollbackActions)
 }
 
 func (s *TaskExecutionNodeTestSuite) TestExecuteFailureWithOnFailureStoresFailureReason() {
@@ -1367,4 +1371,57 @@ func (s *TaskExecutionNodeTestSuite) TestExecuteConstantIsWrittenAgainOnReentryA
 	s.Require().Len(seen, 2)
 	s.Equal("en-US", seen[0]["locale"])
 	s.Equal("en-US", seen[1]["locale"])
+}
+
+func (s *TaskExecutionNodeTestSuite) TestRollback() {
+	rollbackCtx := &providers.RollbackContext{Action: providers.RollbackAction{Action: "create", Ref: "ou-1"}}
+	testCases := []struct {
+		name     string
+		executor func() providers.Executor
+		wantErr  bool
+	}{
+		{
+			name: "Executor undoes the change",
+			executor: func() providers.Executor {
+				exec := NewRollbackAwareExecutorMock(s.T())
+				exec.On("Rollback", mock.Anything, rollbackCtx).Return(nil).Once()
+				return exec
+			},
+		},
+		{
+			name: "Executor fails to undo the change",
+			executor: func() providers.Executor {
+				exec := NewRollbackAwareExecutorMock(s.T())
+				exec.On("Rollback", mock.Anything, rollbackCtx).Return(errors.New("delete failed")).Once()
+				return exec
+			},
+			wantErr: true,
+		},
+		{
+			name:     "Executor cannot roll back",
+			executor: func() providers.Executor { return NewExecutorInterfaceMock(s.T()) },
+			wantErr:  true,
+		},
+		{
+			name:     "No executor",
+			executor: func() providers.Executor { return nil },
+			wantErr:  true,
+		},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			node := newTaskExecutionNode("ou_creation", nil, false, false).(*taskExecutionNode)
+			node.SetExecutorName("OUExecutor")
+			node.executor = tc.executor()
+
+			err := node.Rollback(context.Background(), rollbackCtx)
+
+			if tc.wantErr {
+				s.Error(err)
+			} else {
+				s.NoError(err)
+			}
+		})
+	}
 }
